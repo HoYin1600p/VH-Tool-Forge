@@ -21,7 +21,8 @@ public final class VHToolForge {
     public VHToolForge() {
         // Client-only: servers do not need it, and it does not need the server.
         ModLoadingContext.get().registerExtensionPoint(IExtensionPoint.DisplayTest.class,
-                () -> new IExtensionPoint.DisplayTest(() -> NetworkConstants.IGNORESERVERONLY, (remote, isServer) -> true));
+                () -> new IExtensionPoint.DisplayTest(
+                        () -> NetworkConstants.IGNORESERVERONLY, (remote, isServer) -> true));
         if (FMLEnvironment.dist == Dist.CLIENT) ClientEvents.init();
     }
 }

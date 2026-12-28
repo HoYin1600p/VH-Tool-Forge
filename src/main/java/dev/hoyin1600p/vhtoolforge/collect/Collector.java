@@ -4,6 +4,7 @@ import dev.hoyin1600p.vhtoolforge.VHToolForge;
 import dev.hoyin1600p.vhtoolforge.data.Store;
 import dev.hoyin1600p.vhtoolforge.model.Jewel;
 import dev.hoyin1600p.vhtoolforge.model.Source;
+import dev.hoyin1600p.vhtoolforge.model.SourceKeys;
 import dev.hoyin1600p.vhtoolforge.scan.JewelReader;
 import dev.hoyin1600p.vhtoolforge.scan.Scanner;
 import dev.hoyin1600p.vhtoolforge.util.ContainerPull;
@@ -121,7 +122,7 @@ public final class Collector {
         if (s == null || bp == null || !(s instanceof AbstractContainerScreen<?> acs)) return false;
         if (bp.uuid() != null) {
             Source src = Scanner.sourceFor(s);
-            if (src != null && src.key != null && src.key.equals(Scanner.handheldKey("global", bp.uuid()))) {
+            if (src != null && src.key != null && src.key.equals(Scanner.handheldKey(SourceKeys.GLOBAL, bp.uuid()))) {
                 return true;
             }
         }

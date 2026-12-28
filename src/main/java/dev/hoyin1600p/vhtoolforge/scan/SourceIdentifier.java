@@ -131,7 +131,7 @@ final class SourceIdentifier {
                 : RsBridge.wirelessBindingKey(screen);
         if (binding == null) return false;
         s.label = screenLabel(screen, s);
-        s.key = buildSourceKey(s.kind, "global", binding);
+        s.key = buildSourceKey(s.kind, SourceKeys.GLOBAL, binding);
         return true;
     }
 
@@ -295,19 +295,19 @@ final class SourceIdentifier {
     }
 
     static String enderChestKey() {
-        return buildSourceKey(Source.Kind.CONTAINER, "global", "ender_chest");
+        return buildSourceKey(Source.Kind.CONTAINER, SourceKeys.GLOBAL, "ender_chest");
     }
 
     static String enderChestKey(String playerUuid) {
         if (playerUuid != null && !playerUuid.isBlank()) {
-            return buildSourceKey(Source.Kind.CONTAINER, "global", "ender_chest:" + playerUuid);
+            return buildSourceKey(Source.Kind.CONTAINER, SourceKeys.GLOBAL, "ender_chest:" + playerUuid);
         }
         return enderChestKey();
     }
 
     static String handheldKey(String dimension, String uuid) {
         if (uuid != null && !uuid.isBlank()) {
-            return buildSourceKey(Source.Kind.CONTAINER, "global", "handheld:" + uuid);
+            return buildSourceKey(Source.Kind.CONTAINER, SourceKeys.GLOBAL, "handheld:" + uuid);
         }
         return buildSourceKey(Source.Kind.CONTAINER, dimension, "handheld");
     }

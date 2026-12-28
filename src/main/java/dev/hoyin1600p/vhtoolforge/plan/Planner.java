@@ -138,7 +138,7 @@ public final class Planner {
         String wk = store.getWorldKey() != null ? store.getWorldKey() : store.worldId;
         boolean isServer = wk != null && wk.startsWith(SourceKeys.SERVER_PREFIX);
         String myEnderKey = activePlayerUuid != null ? SourceKeys.ENDER_CHEST_PREFIX + activePlayerUuid : null;
-        String legacyEnderKey = SourceKeys.CONTAINER_PREFIX + "global" + SourceKeys.ENDER_CHEST_TAG;
+        String legacyEnderKey = SourceKeys.CONTAINER_PREFIX + SourceKeys.GLOBAL + SourceKeys.ENDER_CHEST_TAG;
         Set<String> enabled = new HashSet<>();
         for (Source src : store.sources) {
             if (src == null || !src.enabled || src.needsRescan || src.key == null) continue;

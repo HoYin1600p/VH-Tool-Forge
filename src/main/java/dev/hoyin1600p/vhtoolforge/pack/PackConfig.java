@@ -11,9 +11,10 @@ import dev.hoyin1600p.vhtoolforge.stat.BaseType;
 import dev.hoyin1600p.vhtoolforge.util.JsonUtil;
 import dev.hoyin1600p.vhtoolforge.util.ModPaths;
 import iskallia.vault.item.tool.ToolMaterial;
-import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import java.io.IOException;
 import java.io.Reader;
@@ -249,7 +250,7 @@ public final class PackConfig {
     private static String itemName(String id) {
         ResourceLocation rl = id == null ? null : ResourceLocation.tryParse(id);
         if (rl == null) return id == null ? "" : id;
-        Item item = Registry.ITEM.get(rl);
-        return item.getDescription().getString();
+        Item item = ForgeRegistries.ITEMS.getValue(rl);
+        return (item != null ? item : Items.AIR).getDescription().getString();
     }
 }

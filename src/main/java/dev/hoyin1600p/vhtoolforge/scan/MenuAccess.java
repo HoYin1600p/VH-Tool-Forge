@@ -54,6 +54,7 @@ final class MenuAccess {
                 Object val = SC_REAL_SLOTS.get(menu);
                 if (val instanceof List<?> list) return (List<Slot>) list;
             } catch (IllegalAccessException | RuntimeException ignored) {
+                VHToolForge.LOG.debug("Failed to read Sophisticated realInventorySlots", ignored);
             }
         }
         return menu.slots;
