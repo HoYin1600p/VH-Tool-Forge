@@ -6,6 +6,8 @@ import dev.hoyin1600p.vhtoolforge.plan.Planner;
 import dev.hoyin1600p.vhtoolforge.scan.JewelReader;
 import dev.hoyin1600p.vhtoolforge.stat.StatIds;
 import dev.hoyin1600p.vhtoolforge.stat.Stats;
+import dev.hoyin1600p.vhtoolforge.stat.VhAttributes;
+import iskallia.vault.gear.VaultGearRarity;
 import iskallia.vault.gear.VaultGearState;
 import iskallia.vault.gear.attribute.VaultGearAttribute;
 import iskallia.vault.gear.attribute.VaultGearModifier;
@@ -18,6 +20,7 @@ import iskallia.vault.item.tool.ToolType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -25,10 +28,19 @@ import java.util.Set;
 
 /**
  * Builds real VH tool and jewel ItemStacks in memory, so the screen can show VH's own icons and tooltips.
- * The "as built" tool goes through VH's own {@link ToolItem#applyJewel}, exactly as the Jewel Application Station would.
+ * The "as built" tool goes through VH's own {@link ToolItem#applyJewel}, just like the Jewel Application Station.
  */
 public final class ToolStacks {
-    private static final Set<String> TOOL_FLAGS = Set.of(StatIds.PICKING, StatIds.AXING, StatIds.SHOVELLING, StatIds.HAMMERING, StatIds.REAPING);
+    private static final Set<String> TOOL_FLAGS = Set.of(
+            StatIds.PICKING, StatIds.AXING, StatIds.SHOVELLING, StatIds.HAMMERING, StatIds.REAPING);
+
+    /** True if the active Vault Hunters jar registers {@code the_vault:looter_affinity}. */
+    public static boolean supportsLooterAffinity() {
+        return VhAttributes.supportsLooterAffinity();
+    }
+
+    /** Outcome of building a preview tool: the resulting stack and how many jewels were refused. */
+    public record BuildResult(ItemStack stack, int refused) {}
 
     /** The VH tool type whose flags are exactly these (hammering only with a hammer base). */
     public static ToolType typeFor(Set<String> flags, boolean hammer) {
@@ -47,13 +59,18 @@ public final class ToolStacks {
         return ToolType.PICK;
     }
 
-    /** The tool type of the chosen base type; a pick if it is unknown. */
-    public static ToolType baseType(Settings s) {
+    /** The tool type for a raw type id; a pick if it is unknown. */
+    static ToolType baseType(String id) {
         try {
-            return ToolType.valueOf(s.baseType);
+            return ToolType.valueOf(id);
         } catch (IllegalArgumentException | NullPointerException e) {
             return ToolType.PICK;
         }
+    }
+
+    /** The tool type of the chosen base type; a pick if it is unknown. */
+    public static ToolType baseType(Settings s) {
+        return baseType(s.baseType);
     }
 
     /** A bare tool of this material and type, with no jewels applied. */
@@ -63,7 +80,7 @@ public final class ToolStacks {
 
     /** The tool as the player described it: targets as totals, ticked yes/no stats on it. */
     public static ItemStack entered(Settings s) {
-        Set<String> flags = new HashSet<>(Planner.requiredFlags(s));
+        Set<String> flags = new HashSet<>(Planner.requiredFlags(s, supportsLooterAffinity()));
         flags.add(Planner.baseFlag(s));
         ToolType type = typeFor(flags, Planner.hammer(s));
         ToolMaterial mat = Planner.material(s);
@@ -94,20 +111,52 @@ public final class ToolStacks {
 
     /** The tool after applying the planned jewels with VH's own jewel application. */
     public static ItemStack built(Settings s, List<Jewel> selected) {
+        return builtChecked(s, selected, true).stack();
+    }
+
+    /**
+     * Applies {@code selected} to a fresh tool (negative-size jewels first so added capacity is available),
+     * passing {@code enforceCapacity} to {@link ToolItem#applyJewel(ItemStack, ItemStack, boolean)} and
+     * counting every refusal.
+     */
+    public static BuildResult builtChecked(Settings s, List<Jewel> selected, boolean enforceCapacity) {
         ItemStack tool = ToolItem.create(Planner.material(s), baseType(s), data ->
                 data.createOrReplaceAttributeValue(ModGearAttributes.TOOL_CAPACITY, Planner.capacity(s)));
-        for (Jewel j : selected) ToolItem.applyJewel(tool, jewelStack(j), false);
-        return tool;
+        // Apply capacity-adding jewels (negative size, e.g. Geode) first so TOOL_CAPACITY stays well-ordered.
+        List<Jewel> ordered = new ArrayList<>(selected.size());
+        for (Jewel j : selected) if (j.size < 0) ordered.add(j);
+        for (Jewel j : selected) if (j.size >= 0) ordered.add(j);
+        int refused = 0;
+        for (Jewel j : ordered) {
+            ItemStack js = jewelStack(j);
+            if (js.isEmpty() || !ToolItem.applyJewel(tool, js, enforceCapacity)) {
+                refused++;
+            }
+        }
+        return new BuildResult(tool, refused);
     }
 
     /** The jewel's real stack, or a stand-in for crafted / ticked-unique placeholders. */
     public static ItemStack jewelStack(Jewel j) {
+        if (j.kind == Jewel.Kind.STORED && (j.snbt == null || j.snbt.isBlank())) return ItemStack.EMPTY;
         if (j.snbt != null) return JewelReader.stackOf(j);
         ItemStack stack = new ItemStack(ModItems.JEWEL);
         VaultGearData data = VaultGearData.read(stack);
         data.setState(VaultGearState.IDENTIFIED);
         data.setItemLevel(j.level);
-        data.addModifier(VaultGearModifier.AffixType.IMPLICIT, new VaultGearModifier<>(ModGearAttributes.JEWEL_SIZE, j.size));
+        if (j.uniqueKey != null) {
+            // Mark as UNIQUE so VH's LeanJewels preserves its configured size (e.g. Geode's negative size).
+            data.setRarity(VaultGearRarity.UNIQUE);
+            ResourceLocation uk = ResourceLocation.tryParse(j.uniqueKey);
+            if (uk != null) data.createOrReplaceAttributeValue(ModGearAttributes.UNIQUE_ITEM_KEY, uk);
+            if (j.name != null && !j.name.isBlank()) {
+                data.createOrReplaceAttributeValue(ModGearAttributes.GEAR_NAME, j.name);
+            }
+        } else {
+            data.setRarity(VaultGearRarity.COMMON);
+        }
+        data.addModifier(VaultGearModifier.AffixType.IMPLICIT,
+                new VaultGearModifier<>(ModGearAttributes.JEWEL_SIZE, j.size));
         for (Map.Entry<String, Double> e : j.nums.entrySet()) {
             VaultGearModifier<?> mod = numModifier(e.getKey(), e.getValue());
             if (mod != null) data.addModifier(VaultGearModifier.AffixType.SUFFIX, mod);
@@ -143,6 +192,7 @@ public final class ToolStacks {
             case StatIds.SHOVELLING -> ModGearAttributes.SHOVELLING;
             case StatIds.REAPING -> ModGearAttributes.REAPING;
             case StatIds.HAMMERING -> ModGearAttributes.HAMMERING;
+            case StatIds.LOOTER_AFFINITY -> VhAttributes.looterAttr();
             case StatIds.WOODEN_AFFINITY -> ModGearAttributes.WOODEN_AFFINITY;
             case StatIds.ORNATE_AFFINITY -> ModGearAttributes.ORNATE_AFFINITY;
             case StatIds.GILDED_AFFINITY -> ModGearAttributes.GILDED_AFFINITY;

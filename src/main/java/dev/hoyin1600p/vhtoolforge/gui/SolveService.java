@@ -2,31 +2,33 @@ package dev.hoyin1600p.vhtoolforge.gui;
 
 import dev.hoyin1600p.vhtoolforge.VHToolForge;
 import dev.hoyin1600p.vhtoolforge.data.Store;
+import dev.hoyin1600p.vhtoolforge.model.Settings;
 import dev.hoyin1600p.vhtoolforge.plan.Planner;
+import dev.hoyin1600p.vhtoolforge.plan.SolveRunner;
 import dev.hoyin1600p.vhtoolforge.solve.Solver;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Runs the solver off the render thread. Edits mark the plan dirty; each tick picks up a finished solve and,
  * if still dirty, starts the next one. Also keeps the two tool previews that depend on the latest result.
  */
 final class SolveService {
-    private static final ExecutorService SOLVER = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "VH Tool Forge solver");
-        t.setDaemon(true);
-        return t;
-    });
-
     private final Store store;
     private Solver.Result result;
     private CompletableFuture<Solver.Result> pending;
     private boolean dirty = true;
+    private long revision;
+    private long pendingRevision;
+    private long resultRevision = -1;
+    private String errorMessage;
+    private int refusedCount;
+    private boolean previewValid;
+    private String previewError;
     private Solver.Input pendingInput, solvedInput;
+    private Settings pendingSettings, solvedSettings;
     private ItemStack enteredTool = ItemStack.EMPTY, builtTool = ItemStack.EMPTY;
 
     SolveService(Store store) {
@@ -34,12 +36,38 @@ final class SolveService {
     }
 
     void markDirty() {
+        revision++;
         dirty = true;
     }
 
     /** True while a solve is running. */
     boolean isPending() {
         return pending != null;
+    }
+
+    /** True when the latest revision has finished solving without error. */
+    boolean isUpToDate() {
+        return !dirty && pending == null && result != null && resultRevision == revision;
+    }
+
+    /** The last solver error message, or null when the last solve succeeded. */
+    String errorMessage() {
+        return errorMessage;
+    }
+
+    /** How many planned jewels {@link ToolStacks#builtChecked} could not apply to the preview tool. */
+    int refusedCount() {
+        return refusedCount;
+    }
+
+    /** True when the latest tool preview built cleanly without throwing. */
+    boolean isPreviewValid() {
+        return previewValid;
+    }
+
+    /** Error message from the latest failed tool preview build, or null. */
+    String previewError() {
+        return previewError;
     }
 
     Solver.Result result() {
@@ -61,29 +89,93 @@ final class SolveService {
 
     void tick() {
         if (pending != null && pending.isDone()) {
-            try {
-                result = pending.get();
-            } catch (InterruptedException | ExecutionException e) {
-                result = null;
-            }
-            pending = null;
-            solvedInput = pendingInput;
-            rebuildPreviews();
+            collectPending();
         }
         if (dirty && pending == null) {
-            dirty = false;
-            Solver.Input in = Planner.input(store);
-            pendingInput = in;
-            pending = CompletableFuture.supplyAsync(() -> Solver.solve(in), SOLVER);
+            startNextSolve();
         }
     }
 
-    private void rebuildPreviews() {
+    private void collectPending() {
+        Solver.Result nextResult = null;
+        Throwable err = null;
         try {
-            enteredTool = ToolStacks.entered(store.settings);
-            builtTool = result == null ? ItemStack.EMPTY : ToolStacks.built(store.settings, result.selected);
-        } catch (Exception e) {
+            nextResult = pending.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            err = e;
+        } catch (ExecutionException | LinkageError | RuntimeException e) {
+            err = e;
+        }
+        pending = null;
+        if (pendingRevision != revision) {
+            if (err != null) VHToolForge.LOG.error("Solver failed", err);
+            dirty = true;
+            return;
+        }
+        if (err != null) {
+            clearFailedState(err);
+            return;
+        }
+        result = nextResult;
+        solvedInput = pendingInput;
+        solvedSettings = pendingSettings;
+        resultRevision = pendingRevision;
+        errorMessage = null;
+        rebuildPreviews();
+    }
+
+    private void startNextSolve() {
+        dirty = false;
+        long rev = revision;
+        try {
+            Settings snap = SolveRunner.snapshot(store.settings);
+            Solver.Input in = Planner.input(store);
+            pendingRevision = rev;
+            pendingInput = in;
+            pendingSettings = snap;
+            errorMessage = null;
+            pending = SolveRunner.runAsync(in);
+        } catch (Exception | LinkageError e) {
+            clearFailedState(e);
+        }
+    }
+
+    private void clearFailedState(Throwable err) {
+        VHToolForge.LOG.error("Solver failed", err);
+        result = null;
+        solvedInput = null;
+        solvedSettings = null;
+        resultRevision = -1;
+        refusedCount = 0;
+        previewValid = false;
+        previewError = null;
+        errorMessage = SolveRunner.unwrapFailure(err);
+        enteredTool = ItemStack.EMPTY;
+        builtTool = ItemStack.EMPTY;
+    }
+
+    private void rebuildPreviews() {
+        Settings snap = solvedSettings != null ? solvedSettings : store.settings;
+        refusedCount = 0;
+        previewValid = false;
+        previewError = null;
+        try {
+            enteredTool = ToolStacks.entered(snap);
+            if (result == null) {
+                builtTool = ItemStack.EMPTY;
+            } else {
+                ToolStacks.BuildResult built = ToolStacks.builtChecked(snap, result.selected, !result.over);
+                builtTool = built.stack();
+                refusedCount = built.refused();
+            }
+            previewValid = true;
+        } catch (Exception | LinkageError e) {
             VHToolForge.LOG.error("Tool preview failed", e);
+            previewValid = false;
+            previewError = SolveRunner.unwrapFailure(e);
+            enteredTool = ItemStack.EMPTY;
+            builtTool = ItemStack.EMPTY;
         }
     }
 }

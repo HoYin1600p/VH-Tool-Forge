@@ -8,11 +8,11 @@ import iskallia.vault.item.tool.ToolType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiComponent;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -30,6 +30,7 @@ public final class Icons {
         tex(StatIds.COPIOUSLY, "faceted_focus/copiously");
         tex(StatIds.DURABILITY, "faceted_focus/durability");
         tex(StatIds.REACH, "faceted_focus/reach");
+        tex(StatIds.LOOTER_AFFINITY, "skills/hunter");
         tex(StatIds.WOODEN_AFFINITY, "skills/hunter_wooden");
         tex(StatIds.ORNATE_AFFINITY, "skills/hunter_ornate");
         tex(StatIds.GILDED_AFFINITY, "skills/hunter_gilded");
@@ -38,7 +39,8 @@ public final class Icons {
     }
 
     private static void tex(String stat, String path) {
-        TEXTURES.put(stat, new ResourceLocation("the_vault", "textures/item/" + path + ".png"));
+        ResourceLocation rl = ResourceLocation.tryParse("the_vault:textures/item/" + path + ".png");
+        if (rl != null) TEXTURES.put(stat, rl);
     }
 
     private static ItemStack itemFor(String stat) {
@@ -52,14 +54,16 @@ public final class Icons {
             case StatIds.AXING -> ToolStacks.plainTool(ToolMaterial.CHROMATIC_IRON_INGOT, ToolType.AXE);
             case StatIds.SHOVELLING -> ToolStacks.plainTool(ToolMaterial.CHROMATIC_IRON_INGOT, ToolType.SHOVEL);
             case StatIds.REAPING -> ToolStacks.plainTool(ToolMaterial.CHROMATIC_IRON_INGOT, ToolType.SICKLE);
-            case StatIds.HAMMERING, StatIds.HAMMER_SIZE -> ToolStacks.plainTool(ToolMaterial.CHROMATIC_IRON_INGOT, ToolType.HAMMER);
+            case StatIds.HAMMERING, StatIds.HAMMER_SIZE ->
+                    ToolStacks.plainTool(ToolMaterial.CHROMATIC_IRON_INGOT, ToolType.HAMMER);
             default -> new ItemStack(Items.PAPER);
         });
     }
 
     static ItemStack vhItem(String path, Item fallback) {
-        var item = Registry.ITEM.get(new ResourceLocation("the_vault", path));
-        return new ItemStack(item == Items.AIR ? fallback : item);
+        ResourceLocation rl = ResourceLocation.tryParse("the_vault:" + path);
+        Item item = rl == null ? Items.AIR : ForgeRegistries.ITEMS.getValue(rl);
+        return new ItemStack(item == null || item == Items.AIR ? fallback : item);
     }
 
     /** Draws the 16x16 icon of a stat at the given position. */

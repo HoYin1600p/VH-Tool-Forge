@@ -10,10 +10,16 @@ import java.util.Set;
  * Real jewels keep their item NBT (as SNBT) so they can be shown and matched again in storage.
  */
 public final class Jewel {
-    /** Where a jewel comes from: scanned storage, a ticked unique jewel that was not found, or one the plan says to craft. */
+    /**
+     * Where a jewel comes from: scanned storage, a ticked unique jewel that was not found,
+     * or one the plan says to craft.
+     */
     public enum Kind { STORED, UNIQUE_TICKED, CRAFT }
 
-    /** Unique id within the store; stored jewels use their source, a hash and a count, placeholders use "unique:" or "craft:" ids. */
+    /**
+     * Unique id within the store; stored jewels use their source, a hash and a count,
+     * placeholders use "unique:" or "craft:" ids.
+     */
     public String id;
     /** Key of the {@link Source} this jewel was scanned from; null for placeholders. */
     public String sourceKey;
@@ -34,9 +40,6 @@ public final class Jewel {
     public String snbt;
     /** Crafting cost text, for jewels the plan says to craft. */
     public String craftCost;
-
-    /** True for jewels that are not real stored items (crafts and ticked uniques). */
-    public boolean isPlaceholder() {
-        return kind != Kind.STORED;
-    }
+    /** Transient UI marker set when this jewel exceeds the configured max level. */
+    public transient boolean overMaxLevel;
 }

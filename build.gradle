@@ -47,7 +47,8 @@ repositories {
 
 // Compile-only mods come from CurseForge through CurseMaven; the file ids are in gradle.properties.
 // To build against a jar that is not on CurseForge (e.g. a newer pack build), pass its path instead:
-//   -Pvault_jar=path/to/the_vault-....jar   (likewise -Pae2_jar, -Prs_jar, -Pjei_jar)
+//   -Pvault_jar=path/to/the_vault-....jar   (likewise -Pvault3_jar, -Pae2_jar, -Prs_jar, -Pjei_jar)
+// cursemaven-helper:start
 def compileMod = { String property, String coordinate ->
     def local = findProperty(property)
     if (local) {
@@ -57,11 +58,18 @@ def compileMod = { String property, String coordinate ->
     }
     return fg.deobf(coordinate)
 }
+// cursemaven-helper:end
+
+configurations {
+    vaultHuntersMain
+    compileOnly.extendsFrom vaultHuntersMain
+    vaultHunters3
+}
 
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
 
-    compileOnly compileMod('vault_jar', "curse.maven:vault-hunters-458203:${vault_hunters_file}")
+    vaultHuntersMain compileMod('vault_jar', "curse.maven:vault-hunters-458203:${vault_hunters_file}")
     compileOnly compileMod('ae2_jar', "curse.maven:ae2-223794:${ae2_file}")
     compileOnly compileMod('rs_jar', "curse.maven:refined-storage-243076:${refined_storage_file}")
     compileOnly compileMod('jei_jar', "curse.maven:jei-238222:${jei_file}")
@@ -71,17 +79,14 @@ dependencies {
 
 // Vault Hunters ships two lines on CurseForge (Remastered and the regular 3rd Edition). The mod is built against
 // Remastered and must also compile against the newest regular 3rd Edition file, so `check` compiles it twice.
-configurations {
-    vaultHunters3
-}
 dependencies {
-    vaultHunters3 fg.deobf("curse.maven:vault-hunters-third-edition-458203:${vault_hunters_3_file}")
+    vaultHunters3 compileMod('vault3_jar', "curse.maven:vault-hunters-third-edition-458203:${vault_hunters_3_file}")
 }
 def compileAgainstVaultHunters3 = tasks.register('compileAgainstVaultHunters3', JavaCompile) {
     description = 'Compiles the main sources against the regular Vault Hunters 3rd Edition jar.'
     group = 'verification'
     source = sourceSets.main.java
-    classpath = sourceSets.main.compileClasspath.filter { !it.name.startsWith('vault-hunters-458203') } + configurations.vaultHunters3
+    classpath = (sourceSets.main.compileClasspath - configurations.vaultHuntersMain) + configurations.vaultHunters3
     destinationDirectory = layout.buildDirectory.dir('vh3-check/classes')
     options.encoding = 'UTF-8'
     javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(17) }
@@ -90,6 +95,8 @@ tasks.named('check') { dependsOn compileAgainstVaultHunters3 }
 
 tasks.named('test') {
     useJUnitPlatform()
+    workingDir = layout.buildDirectory.dir('test-run').get().asFile
+    doFirst { workingDir.mkdirs() }
 }
 
 tasks.named('processResources', ProcessResources).configure {

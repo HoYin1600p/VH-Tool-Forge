@@ -33,7 +33,12 @@ public final class Settings {
     public boolean extraCapacity;
     /** Show the Scan / Collect buttons beside storage screens. */
     public boolean showStorageButtons = true;
-    public int extraCapacityAmount = 100;
+    /**
+     * Allow crafting optional jewels (fixed-value stat jewels and nice-to-have flags like
+     * Soulbound) at the Tool Station when storage falls short; required flags are always eligible.
+     */
+    public boolean craftStatJewels = true;
+    public int extraCapacityAmount = 10;
     public Map<String, Target> targets = new LinkedHashMap<>();
     public Set<String> flags = new LinkedHashSet<>();
     public Map<String, UniqueChoice> uniques = new LinkedHashMap<>();
@@ -41,7 +46,7 @@ public final class Settings {
     /** Target backpack: Sophisticated Backpacks' contents UUID, and the inventory slot it was last seen in. */
     public String backpackUuid;
     public int backpackSlot = -1;
-    /** Display name of the target backpack when it was chosen. */
+    /** Saved display-name metadata for the target backpack at the time it was chosen. */
     public String backpackName;
 
     /** The target of a stat, created on first use. */

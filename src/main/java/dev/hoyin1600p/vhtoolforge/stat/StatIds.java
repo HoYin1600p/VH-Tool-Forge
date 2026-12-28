@@ -20,6 +20,7 @@ public final class StatIds {
     public static final String SHOVELLING = "shovelling";
     public static final String REAPING = "reaping";
     public static final String HAMMERING = "hammering";
+    public static final String LOOTER_AFFINITY = "looter_affinity";
     public static final String WOODEN_AFFINITY = "wooden_affinity";
     public static final String ORNATE_AFFINITY = "ornate_affinity";
     public static final String GILDED_AFFINITY = "gilded_affinity";
