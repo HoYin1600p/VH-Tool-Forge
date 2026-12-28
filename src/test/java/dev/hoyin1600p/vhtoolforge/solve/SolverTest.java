@@ -803,4 +803,59 @@ class SolverTest {
             assertEquals(0.7, r.percent(), 1e-9);
         }
     }
+
+    @Test
+    void boundedFlagDedupPreservesComplementarySecondaryProfiles() {
+        // Trigger bounded exact cover via greedy overshoot (A(3, axing+shovelling) + C(2, shovelling+reaping) = 5 > 4),
+        // while keeping two equal-size axing jewels with complementary secondary stats (MS vs Reach).
+        // With C also carrying +10 MS, pairing C with B_reach hits 100% MS + 50% Reach (75%), beating B_ms (50%).
+        for (boolean msFirst : new boolean[]{true, false}) {
+            Solver.Input in = new Solver.Input();
+            in.capacity = 4;
+            in.baseFlag = "picking";
+            in.requiredFlags.addAll(List.of("axing", "shovelling", "reaping"));
+            in.goals.add(new Solver.NumGoal("mining_speed", 19, 9, 1, 0));
+            in.goals.add(new Solver.NumGoal("reach", 1.0, 0.0, 1, 0));
+            Jewel a = jewel(3, Map.of(), "axing", "shovelling");
+            Jewel bMs = jewel(2, Map.of("mining_speed", 10.0), "axing");
+            Jewel bReach = jewel(2, Map.of("reach", 0.5), "axing");
+            Jewel c = jewel(2, Map.of("mining_speed", 10.0), "shovelling", "reaping");
+            if (msFirst) in.pool.addAll(List.of(a, bMs, bReach, c));
+            else in.pool.addAll(List.of(a, bReach, bMs, c));
+
+            Solver.Result r = Solver.solve(in);
+            assertTrue(r.missing.isEmpty());
+            assertFalse(r.over);
+            assertEquals(4, r.used);
+            assertTrue(r.selected.contains(bReach), "msFirst=" + msFirst + ": complementary Reach profile must survive dedup");
+            assertTrue(r.selected.contains(c));
+            assertEquals(0.75, r.percent(), 1e-9);
+        }
+    }
+
+    @Test
+    void chestBundleDpBreaksEqualSizeTiesBySecondaryContribution() {
+        for (boolean plainFirst : new boolean[]{true, false}) {
+            Solver.Input in = new Solver.Input();
+            in.capacity = 8;
+            in.baseFlag = "picking";
+            in.requiredFlags.add("looter_affinity");
+            in.goals.add(new Solver.NumGoal("mining_speed", 19, 9, 1, 0));
+            Jewel wPlain = jewel(2, Map.of(), "wooden_affinity");
+            Jewel wBoost = jewel(2, Map.of("mining_speed", 10.0), "wooden_affinity");
+            Jewel o = jewel(2, Map.of(), "ornate_affinity");
+            Jewel g = jewel(2, Map.of(), "gilded_affinity");
+            Jewel l = jewel(2, Map.of(), "living_affinity");
+            if (plainFirst) in.pool.addAll(List.of(wPlain, wBoost, o, g, l));
+            else in.pool.addAll(List.of(wBoost, wPlain, o, g, l));
+
+            Solver.Result r = Solver.solve(in);
+            assertTrue(r.missing.isEmpty());
+            assertFalse(r.over);
+            assertEquals(8, r.used);
+            assertEquals(4, r.selected.size());
+            assertTrue(r.selected.contains(wBoost), "plainFirst=" + plainFirst + ": chest bundle DP must pick wBoost over wPlain");
+            assertEquals(1.0, r.percent(), 1e-9);
+        }
+    }
 }

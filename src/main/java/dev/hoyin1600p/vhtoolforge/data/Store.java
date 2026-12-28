@@ -24,8 +24,10 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -78,11 +80,15 @@ public final class Store {
     private transient long revision;
     private transient Path pendingLegacyRetirement;
 
+    enum FilePresence { MISSING, PRESENT, UNREADABLE }
+
+    record SpResolution(String key, boolean ambiguousLegacy, int plainVer) {}
+
     private transient String worldKey;
     private static final Map<String, Store> PENDING_UNSAVED = new HashMap<>();
     private static Store current;
     private static Object cachedSpServer;
-    private static String cachedSpKey;
+    private static SpResolution cachedSpRes;
 
     /** The store for the world the player is in now (loaded on first use, switched when the world changes). */
     public static Store get() {
@@ -121,7 +127,8 @@ public final class Store {
         return worldKey;
     }
 
-    private static void retainIfUnsaved(Store s) {
+    /** Retains a dirty, non-load-failed store so it can be retried after disconnect or world switch. */
+    public static void retainIfUnsaved(Store s) {
         if (s != null && s.dirty && !s.loadFailed && s.worldKey != null) {
             PENDING_UNSAVED.put(s.worldKey, s);
         }
@@ -142,7 +149,7 @@ public final class Store {
             current = null;
         }
         cachedSpServer = null;
-        cachedSpKey = null;
+        cachedSpRes = null;
         PackConfig.invalidate();
     }
 
@@ -153,7 +160,7 @@ public final class Store {
             current = null;
         }
         cachedSpServer = null;
-        cachedSpKey = null;
+        cachedSpRes = null;
         PackConfig.invalidate();
     }
 
@@ -202,29 +209,55 @@ public final class Store {
         ServerData server = mc.getCurrentServer();
         if (server != null) {
             cachedSpServer = null;
-            cachedSpKey = null;
-            return "server_" + sanitize(server.ip);
+            cachedSpRes = null;
+            return multiplayerWorldKey(ModPaths.dataDir(), server.ip);
         }
         Object sp = mc.getSingleplayerServer();
         if (sp != null) {
-            if (sp == cachedSpServer && cachedSpKey != null) return cachedSpKey;
+            if (sp == cachedSpServer && cachedSpRes != null) return cachedSpRes.key();
             Path root = mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).normalize();
             Path fileName = root.getFileName();
             String levelName = mc.getSingleplayerServer().getWorldData().getLevelName();
             String folder = fileName != null ? fileName.toString() : levelName;
-            String key = singleplayerWorldKey(ModPaths.dataDir(), root.getParent(), levelName, folder);
+            SpResolution res = resolveSingleplayerKey(ModPaths.dataDir(), root.getParent(), levelName, folder,
+                    Store::readLevelDatName);
             cachedSpServer = sp;
-            cachedSpKey = key;
-            return key;
+            cachedSpRes = res;
+            return res.key();
         }
         cachedSpServer = null;
-        cachedSpKey = null;
+        cachedSpRes = null;
         return "unknown";
+    }
+
+    static String multiplayerWorldKey(Path dataDir, String serverIp) {
+        String raw = serverIp == null ? "" : serverIp;
+        String safe = sanitize(raw);
+        String plain = "server_" + safe;
+        if (!safe.equals(raw)) {
+            if (dataDir != null && probeFile(dataDir.resolve(plain + ".json")) == FilePresence.PRESENT) {
+                return plain;
+            }
+            return plain + "_" + sha1Hex8(raw);
+        }
+        return plain;
+    }
+
+    static FilePresence probeFile(Path p) {
+        if (p == null) return FilePresence.MISSING;
+        try {
+            BasicFileAttributes attrs = Files.readAttributes(p, BasicFileAttributes.class);
+            return attrs.isRegularFile() ? FilePresence.PRESENT : FilePresence.UNREADABLE;
+        } catch (NoSuchFileException e) {
+            return FilePresence.MISSING;
+        } catch (IOException | SecurityException | UncheckedIOException e) {
+            return FilePresence.UNREADABLE;
+        }
     }
 
     /**
      * Resolves a stable single-player store key independently of sibling world folders once a store exists:
-     * 1) unsafe folder names or an existing hashed file use {@code local_<safe>_<hash8>};
+     * 1) unsafe folder names or an existing/unreadable hashed file use {@code local_<safe>_<hash8>};
      * 2) an existing schema-2+ or corrupt/unreadable ({@code ver < 0}) plain file keeps {@code local_<safe>}
      *    (so {@code loadFrom} applies {@code loadFailed} protection on corrupt files);
      * 3) an existing schema-0/1 plain file with a display-name mismatch or colliding sibling worlds switches
@@ -232,28 +265,40 @@ public final class Store {
      * 4) otherwise uses {@code local_<safe>}.
      */
     static String singleplayerWorldKey(Path dataDir, Path savesDir, String levelName, String folder) {
-        return singleplayerWorldKey(dataDir, savesDir, levelName, folder, Store::readLevelDatName);
+        return resolveSingleplayerKey(dataDir, savesDir, levelName, folder, Store::readLevelDatName).key();
     }
 
     static String singleplayerWorldKey(Path dataDir, Path savesDir, String levelName, String folder,
                                        Function<Path, String> levelNameReader) {
+        return resolveSingleplayerKey(dataDir, savesDir, levelName, folder, levelNameReader).key();
+    }
+
+    static SpResolution resolveSingleplayerKey(Path dataDir, Path savesDir, String levelName, String folder,
+                                               Function<Path, String> levelNameReader) {
         String safe = sanitize(folder);
         String plainKey = "local_" + safe;
         String hashedKey = "local_" + safe + "_" + sha1Hex8(folder);
-        if (!safe.equals(folder)) return hashedKey;
-        if (dataDir != null && Files.isRegularFile(dataDir.resolve(hashedKey + ".json"))) return hashedKey;
+        if (!safe.equals(folder)) return new SpResolution(hashedKey, false, -2);
+        if (dataDir != null && probeFile(dataDir.resolve(hashedKey + ".json")) != FilePresence.MISSING) {
+            return new SpResolution(hashedKey, false, -2);
+        }
         if (dataDir != null) {
             Path plainFile = dataDir.resolve(plainKey + ".json");
-            if (Files.isRegularFile(plainFile)) {
+            FilePresence plainPresence = probeFile(plainFile);
+            if (plainPresence == FilePresence.UNREADABLE) {
+                return new SpResolution(plainKey, false, -1);
+            }
+            if (plainPresence == FilePresence.PRESENT) {
                 int ver = readSchemaVersion(plainFile);
-                if (ver < 0 || ver >= 2) return plainKey;
-                if (!plainKey.equalsIgnoreCase("local_" + sanitize(levelName))
-                        || (savesDir != null && isAmbiguousLegacy(savesDir, levelName, folder, levelNameReader))) {
-                    return hashedKey;
+                if (ver < 0 || ver >= 2) return new SpResolution(plainKey, false, ver);
+                boolean ambiguous = savesDir != null && isAmbiguousLegacy(savesDir, levelName, folder, levelNameReader);
+                if (!plainKey.equalsIgnoreCase("local_" + sanitize(levelName)) || ambiguous) {
+                    return new SpResolution(hashedKey, true, ver);
                 }
+                return new SpResolution(plainKey, false, ver);
             }
         }
-        return plainKey;
+        return new SpResolution(plainKey, false, -2);
     }
 
     private static int readSchemaVersion(Path p) {
@@ -305,7 +350,7 @@ public final class Store {
                     }
                 }
             }
-        } catch (IOException | UncheckedIOException e) {
+        } catch (IOException | SecurityException | UncheckedIOException e) {
             return true;
         }
         return false;
@@ -319,18 +364,17 @@ public final class Store {
         if (worldDir == null) return null;
         Path mainDat = worldDir.resolve("level.dat");
         Path oldDat = worldDir.resolve("level.dat_old");
-        boolean hasMain = Files.isRegularFile(mainDat);
-        boolean hasOld = Files.isRegularFile(oldDat);
-        if (!hasMain && !hasOld) return null;
-        if (hasMain) {
+        FilePresence mainP = probeFile(mainDat);
+        if (mainP == FilePresence.UNREADABLE) return UNREADABLE_LEVEL_NAME;
+        if (mainP == FilePresence.PRESENT) {
             String name = singleDatReader.apply(mainDat);
-            if (name != null && !name.isBlank()) return name;
+            return (name != null && !name.isBlank()) ? name : UNREADABLE_LEVEL_NAME;
         }
-        if (hasOld) {
-            String name = singleDatReader.apply(oldDat);
-            if (name != null && !name.isBlank()) return name;
-        }
-        return UNREADABLE_LEVEL_NAME;
+        FilePresence oldP = probeFile(oldDat);
+        if (oldP == FilePresence.MISSING) return null;
+        if (oldP == FilePresence.UNREADABLE) return UNREADABLE_LEVEL_NAME;
+        String name = singleDatReader.apply(oldDat);
+        return (name != null && !name.isBlank()) ? name : UNREADABLE_LEVEL_NAME;
     }
 
     private static String readSingleLevelDat(Path levelDat) {
@@ -366,21 +410,37 @@ public final class Store {
         if (pending != null) return pending;
         Path f = file(key);
         Minecraft mc = Minecraft.getInstance();
-        if (mc.getCurrentServer() != null || mc.getSingleplayerServer() == null) {
+        var sp = mc.getSingleplayerServer();
+        if (mc.getCurrentServer() != null || sp == null) {
             return loadFrom(f, null, key, JewelReader::reparseFromSnbt, false);
         }
-        String levelName = mc.getSingleplayerServer().getWorldData().getLevelName();
-        Path root = mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).normalize();
+        String levelName = sp.getWorldData().getLevelName();
+        Path root = sp.getWorldPath(LevelResource.ROOT).normalize();
         Path folderPath = root.getFileName();
         String folder = folderPath != null ? folderPath.toString() : levelName;
+        Path candidateLegacy = file("local_" + sanitize(levelName));
+        if (sp == cachedSpServer && cachedSpRes != null && key.equals(cachedSpRes.key())) {
+            int ver = cachedSpRes.plainVer();
+            if (ver >= 2 || ver == -1) {
+                return loadFrom(f, null, key, JewelReader::reparseFromSnbt, false);
+            }
+            if (cachedSpRes.ambiguousLegacy()) {
+                return loadFrom(f, null, key, JewelReader::reparseFromSnbt, true);
+            }
+            return loadFrom(f, candidateLegacy, key, JewelReader::reparseFromSnbt, false);
+        }
         return loadSingleplayer(f, root.getParent(), levelName, folder, key,
-                file("local_" + sanitize(levelName)), JewelReader::reparseFromSnbt, Store::readLevelDatName);
+                candidateLegacy, JewelReader::reparseFromSnbt, Store::readLevelDatName);
     }
 
     static Store loadSingleplayer(Path f, Path savesDir, String levelName, String folder, String key,
                                   Path candidateLegacy, Predicate<Jewel> reparsed,
                                   Function<Path, String> levelNameReader) {
-        if (Files.isRegularFile(f)) {
+        FilePresence fP = probeFile(f);
+        if (fP == FilePresence.UNREADABLE) {
+            return writeProtected(key, "Unreadable store file: " + f);
+        }
+        if (fP == FilePresence.PRESENT) {
             int ver = readSchemaVersion(f);
             if (ver >= 2 || ver < 0) {
                 return loadFrom(f, null, key, reparsed, false);
@@ -397,9 +457,17 @@ public final class Store {
     }
 
     static Store loadFrom(Path f, Path legacy, String key, Predicate<Jewel> reparsed, boolean ambiguousLegacy) {
-        boolean usingLegacy = !ambiguousLegacy && !Files.isRegularFile(f)
-                && legacy != null && !legacy.equals(f) && Files.isRegularFile(legacy);
-        Path source = Files.isRegularFile(f) ? f : (usingLegacy ? legacy : null);
+        FilePresence fP = probeFile(f);
+        if (fP == FilePresence.UNREADABLE) {
+            return writeProtected(key, "Unreadable store file: " + f);
+        }
+        FilePresence legacyP = (!ambiguousLegacy && fP == FilePresence.MISSING && legacy != null && !legacy.equals(f))
+                ? probeFile(legacy) : FilePresence.MISSING;
+        if (legacyP == FilePresence.UNREADABLE) {
+            return writeProtected(key, "Unreadable legacy store file: " + legacy);
+        }
+        boolean usingLegacy = legacyP == FilePresence.PRESENT;
+        Path source = fP == FilePresence.PRESENT ? f : (usingLegacy ? legacy : null);
         if (source == null) {
             return newStore(key);
         }
@@ -430,10 +498,8 @@ public final class Store {
 
         // When sibling worlds collide on the legacy filename, never migrate or overwrite a v1 file in place.
         if (ambiguousLegacy && s.schemaVersion < 2) {
-            Store blocked = newStore(key);
-            blocked.loadFailed = true;
-            blocked.loadError = "Ambiguous legacy v1 store preserved untouched.";
-            return blocked;
+            VHToolForge.LOG.warn("Skipping ambiguous legacy v1 store {} for key {}", source, key);
+            return writeProtected(key, "Ambiguous legacy v1 store preserved untouched.");
         }
 
         if (s.schemaVersion < 0) {
@@ -494,10 +560,17 @@ public final class Store {
         }
     }
 
+    private static Store writeProtected(String key, String reason) {
+        Store blocked = newStore(key);
+        blocked.loadFailed = true;
+        blocked.loadError = reason;
+        return blocked;
+    }
+
     private static void validateAndSanitize(Store s) {
         ensureCollections(s);
         if (s.settings.targets == null) s.settings.targets = new LinkedHashMap<>();
-        else s.settings.targets.values().removeIf(Objects::isNull);
+        else s.settings.targets.values().removeIf(t -> t == null || (t.value != null && !Double.isFinite(t.value)));
         if (s.settings.flags == null) s.settings.flags = new LinkedHashSet<>();
         else s.settings.flags.removeIf(Objects::isNull);
         if (s.settings.uniques == null) s.settings.uniques = new LinkedHashMap<>();
@@ -515,20 +588,21 @@ public final class Store {
         }
         Set<String> invalidSources = new LinkedHashSet<>();
         s.jewels.removeIf(j -> {
-            boolean bad = isInvalidJewel(j);
+            boolean bad = isInvalidJewel(j, invalidSources);
             if (bad && j != null && !isBlank(j.sourceKey)) invalidSources.add(j.sourceKey);
             return bad;
         });
         if (s.plan != null) {
             boolean badPlan = false;
             for (Jewel pj : s.plan) {
-                if (isInvalidJewel(pj)) {
+                if (isInvalidJewel(pj, invalidSources)) {
                     if (pj != null && !isBlank(pj.sourceKey)) invalidSources.add(pj.sourceKey);
                     badPlan = true;
                 }
             }
             if (badPlan) {
                 s.plan = null;
+                s.planOwnerUuid = null;
                 s.collected.clear();
                 s.uncertainCollected.clear();
             }
@@ -542,10 +616,14 @@ public final class Store {
         s.uncertainCollected.removeIf(Objects::isNull);
     }
 
-    private static boolean isInvalidJewel(Jewel j) {
+    private static boolean isInvalidJewel(Jewel j, Set<String> invalidSources) {
         if (j == null) return true;
-        if (j.nums == null) j.nums = new LinkedHashMap<>();
-        else j.nums.values().removeIf(Objects::isNull);
+        if (j.nums == null) {
+            j.nums = new LinkedHashMap<>();
+        } else {
+            boolean removedNonFinite = j.nums.values().removeIf(v -> v == null || !Double.isFinite(v));
+            if (removedNonFinite && !isBlank(j.sourceKey)) invalidSources.add(j.sourceKey);
+        }
         if (j.flags == null) j.flags = new LinkedHashSet<>();
         else j.flags.removeIf(Objects::isNull);
         if (j.extras == null) j.extras = new LinkedHashSet<>();
@@ -713,17 +791,17 @@ public final class Store {
         return revision;
     }
 
-    /** Performs one immediate best-effort save if dirty and not load-failed, ignoring retry backoff. */
-    public void flushBeforeUnload() {
-        if (dirty && !loadFailed) {
-            save();
-        }
+    /** Performs one immediate best-effort save if dirty and not load-failed; returns true if no unsaved state remains. */
+    public boolean flushBeforeUnload() {
+        if (loadFailed) return false;
+        if (!dirty) return true;
+        return saveTo(file(worldKey));
     }
 
-    void flushBeforeUnloadTo(Path f) {
-        if (dirty && !loadFailed) {
-            saveTo(f);
-        }
+    boolean flushBeforeUnloadTo(Path f) {
+        if (loadFailed) return false;
+        if (!dirty) return true;
+        return saveTo(f);
     }
 
     /** Saves the store if {@link #markDirty()} was called at least {@link #SAVE_DEBOUNCE_MS} ago. */
@@ -841,8 +919,7 @@ public final class Store {
         }
         Source exactOld = source(src.key);
         if (exactOld != null) {
-            src.enabled = (exactOld.needsRescan && isLegacyAmbiguousKey(src.key))
-                    ? true : exactOld.enabled;
+            src.enabled = exactOld.enabled;
         } else {
             boolean matchedAlias = false;
             boolean anyAliasEnabled = false;
@@ -863,10 +940,15 @@ public final class Store {
         sources.add(src);
         jewels.removeIf(j -> j != null && keysToRemove.contains(j.sourceKey));
         jewels.addAll(found);
-        if (plan != null && src.key != null) {
-            for (Jewel pj : plan) {
-                if (pj != null && pj.sourceKey != null && keysToRemove.contains(pj.sourceKey)) {
-                    pj.sourceKey = src.key;
+        if (plan != null && src.key != null && isPlanOwnedByCurrentPlayer()) {
+            String activeUuid = activePlayerUuid();
+            boolean foreignEnderTarget = src.key.startsWith("CONTAINER@global@ender_chest:")
+                    && (activeUuid == null || !src.key.equals("CONTAINER@global@ender_chest:" + activeUuid));
+            if (!foreignEnderTarget) {
+                for (Jewel pj : plan) {
+                    if (pj != null && pj.sourceKey != null && keysToRemove.contains(pj.sourceKey)) {
+                        pj.sourceKey = src.key;
+                    }
                 }
             }
         }

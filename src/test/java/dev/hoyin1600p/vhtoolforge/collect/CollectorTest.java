@@ -1116,8 +1116,93 @@ class CollectorTest {
         host.runUntilStopped(engine, 50);
 
         assertEquals(CollectEngine.StopReason.NO_SAFE_SPACE, host.stopReason);
-        assertEquals(0, host.clickCount);
+        assertEquals(1, host.clickCount); // returned jewel to SOURCE_SLOT
+        assertTrue(host.isCursorEmpty());
+        assertEquals(1, host.slotCount(SOURCE_SLOT));
+        assertEquals(0, host.backpackStored);
         assertEquals(0, host.collected.size());
+    }
+
+    @Test
+    void noSafeSpaceOnNetworkPutsBackBeforeStopping() {
+        SimHost host = new SimHost() {
+            int calls = 0;
+
+            @Override
+            public boolean hasSafeSpaceFor(Jewel j) {
+                return ++calls == 1; // true on pull(), false on deposit()
+            }
+        };
+        host.containerSource = false;
+        host.networkQueue.add(new Stack("fpA", 1, ItemKind.JEWEL, "{fp:\"fpA\"}"));
+        CollectEngine engine = new CollectEngine(host);
+        engine.start(List.of(jewel("j1", "fpA")));
+        host.runUntilStopped(engine, 50);
+
+        assertEquals(CollectEngine.StopReason.NO_SAFE_SPACE, host.stopReason);
+        assertEquals(1, host.putBackCalls);
+        assertTrue(host.isCursorEmpty());
+        assertEquals(0, host.backpackStored);
+        assertEquals(0, host.collected.size());
+    }
+
+    @Test
+    void noSafeSpaceOnContainerWaitCursorReturnsExcessStackToSourceSlot() {
+        SimHost host = new SimHost() {
+            int calls = 0;
+
+            @Override
+            public boolean hasSafeSpaceFor(Jewel j) {
+                return ++calls == 1; // true on pull(), false on waitCursor() excess branch
+            }
+        };
+        host.putSource("fpA", 3);
+        CollectEngine engine = new CollectEngine(host);
+        engine.start(List.of(jewel("j1", "fpA")));
+        host.runUntilStopped(engine, 50);
+
+        assertEquals(CollectEngine.StopReason.NO_SAFE_SPACE, host.stopReason);
+        assertEquals(1, host.clickCount); // returned stack to SOURCE_SLOT
+        assertTrue(host.isCursorEmpty());
+        assertEquals(3, host.slotCount(SOURCE_SLOT));
+        assertEquals(0, host.backpackStored);
+        assertEquals(0, host.collected.size());
+    }
+
+    @Test
+    void containerSourcePopulatesPendingSwapBatchForLateSwapAfterSameFpPull() {
+        SimHost host = new SimHost() {
+            int pulls = 0;
+
+            @Override
+            public int pullFromContainer(Jewel j) {
+                pulls++;
+                if (pulls == 1) {
+                    return super.pullFromContainer(j);
+                }
+                // Simulate delayed container pickup so WAIT_CURSOR observes a late swap.
+                return SOURCE_SLOT;
+            }
+        };
+        host.putSource("fpA", 1);
+        host.slots.put(SOURCE_SLOT_2, new Stack("fpA", 1, ItemKind.JEWEL, "{fp:\"fpA\"}"));
+        CollectEngine engine = new CollectEngine(host);
+        engine.start(List.of(jewel("j1", "fpA"), jewel("j2", "fpA")));
+
+        for (int i = 0; i < 40 && host.collected.isEmpty(); i++) engine.tick();
+        assertEquals(1, host.collected.size());
+        assertEquals(CollectEngine.Phase.SETTLE_BEFORE_PULL, engine.phase());
+
+        for (int i = 0; i < 20 && engine.phase() != CollectEngine.Phase.WAIT_CURSOR; i++) engine.tick();
+        assertEquals(CollectEngine.Phase.WAIT_CURSOR, engine.phase());
+
+        host.simulateLateSwap("fpA", 1);
+        host.runUntilStopped(engine, 100);
+
+        assertEquals(CollectEngine.StopReason.BACKPACK_SWAP, host.stopReason);
+        assertEquals(0, host.stoppedMoved);
+        assertEquals(List.of("j1"), host.rolledBack.stream().map(j -> j.id).toList());
+        assertTrue(host.isSlotBackpack(BACKPACK_SLOT));
     }
 
     @Test

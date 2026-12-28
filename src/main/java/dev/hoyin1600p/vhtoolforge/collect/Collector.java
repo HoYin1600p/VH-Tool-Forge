@@ -115,7 +115,8 @@ public final class Collector {
         VHToolForge.LOG.info("Collecting {} jewels from {}", toCollect.size(), src.key);
     }
 
-    private static boolean isOpenBackpackTarget(Screen s, Backpacks.Found bp) {
+    /** True when {@code s} is the same backpack instance currently selected as the collect destination. */
+    public static boolean isOpenBackpackTarget(Screen s, Backpacks.Found bp) {
         if (s == null || bp == null || !(s instanceof AbstractContainerScreen<?> acs)) return false;
         if (bp.uuid() != null) {
             Source src = Scanner.sourceFor(s);
@@ -140,8 +141,11 @@ public final class Collector {
         screen = null;
         ENGINE.reset();
         status = why;
-        if (st != null) st.flushBeforeUnload();
-        else Store.flushCurrent();
+        if (st != null) {
+            if (!st.flushBeforeUnload()) Store.retainIfUnsaved(st);
+        } else {
+            Store.flushCurrent();
+        }
         activeStore = null;
         Toast.show(why);
     }
@@ -333,6 +337,8 @@ public final class Collector {
         @Override
         public boolean hasSafeSpaceFor(Jewel j) {
             if (j == null) return false;
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player == null) return false;
             ItemStack targetStack = JewelReader.stackOf(j);
             if (targetStack.isEmpty()) return false;
             int bpSlot = backpackSlot();
@@ -341,9 +347,10 @@ public final class Collector {
             // Require at least one genuinely empty main inventory slot (0..35) so Escape or a
             // backpack swap always has safe space without dropping items onto the ground.
             for (Slot s : Scanner.menuSlots(acs().getMenu())) {
-                if (Slots.isMainPlayerInventory(s) && s.getItem().isEmpty()
-                        && s.mayPlace(targetStack)
-                        && (bpStack.isEmpty() || s.mayPlace(bpStack))) {
+                if (Slots.isMainPlayerInventory(s) && s.isActive() && s.getItem().isEmpty()
+                        && s.mayPickup(mc.player)
+                        && s.mayPlace(targetStack) && s.getMaxStackSize(targetStack) >= 1
+                        && (bpStack.isEmpty() || (s.mayPlace(bpStack) && s.getMaxStackSize(bpStack) >= 1))) {
                     return true;
                 }
             }
@@ -352,15 +359,20 @@ public final class Collector {
 
         @Override
         public boolean hasTwoEmptyMainSlots() {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player == null) return false;
             ItemStack targetStack = carried();
             int bpSlot = backpackSlot();
             Slot bpMenuSlot = bpSlot >= 0 ? Scanner.menuSlotAt(acs().getMenu(), bpSlot) : null;
             ItemStack bpStack = bpMenuSlot != null ? bpMenuSlot.getItem() : ItemStack.EMPTY;
             int empty = 0;
             for (Slot s : Scanner.menuSlots(acs().getMenu())) {
-                if (Slots.isMainPlayerInventory(s) && s.getItem().isEmpty()
-                        && (targetStack.isEmpty() || s.mayPlace(targetStack))
-                        && (bpStack.isEmpty() || s.mayPlace(bpStack))) {
+                if (Slots.isMainPlayerInventory(s) && s.isActive() && s.getItem().isEmpty()
+                        && s.mayPickup(mc.player)
+                        && (targetStack.isEmpty()
+                                ? s.getMaxStackSize() >= 1
+                                : (s.mayPlace(targetStack) && s.getMaxStackSize(targetStack) >= 1))
+                        && (bpStack.isEmpty() || (s.mayPlace(bpStack) && s.getMaxStackSize(bpStack) >= 1))) {
                     if (++empty >= 2) return true;
                 }
             }
@@ -398,7 +410,7 @@ public final class Collector {
                 st.collected.add(j.id);
                 st.removeMatchingJewel(j, JewelReader::fingerprint);
             }
-            st.markDirty();
+            st.save();
         }
 
         @Override
@@ -430,8 +442,11 @@ public final class Collector {
             Store st = activeStore;
             screen = null;
             status = msg;
-            if (st != null) st.flushBeforeUnload();
-            else Store.flushCurrent();
+            if (st != null) {
+                if (!st.flushBeforeUnload()) Store.retainIfUnsaved(st);
+            } else {
+                Store.flushCurrent();
+            }
             activeStore = null;
             Toast.show(msg);
             if ((reason == CollectEngine.StopReason.SCREEN_CLOSED

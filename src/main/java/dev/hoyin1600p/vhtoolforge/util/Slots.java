@@ -1,5 +1,6 @@
 package dev.hoyin1600p.vhtoolforge.util;
 
+import dev.hoyin1600p.vhtoolforge.VHToolForge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
@@ -17,6 +18,7 @@ import java.lang.reflect.Field;
 public final class Slots {
     private static final int MAIN_INVENTORY_SIZE = 36;
     private static final Field RANGED_COMPOSE = resolveComposeField();
+    private static boolean loggedOffhandComposeMissing;
 
     private static Field resolveComposeField() {
         try {
@@ -87,16 +89,26 @@ public final class Slots {
     }
 
     private static boolean isOffhandForPlayer(PlayerOffhandInvWrapper offhand, Inventory playerInv) {
-        if (RANGED_COMPOSE != null) {
-            try {
-                Object compose = RANGED_COMPOSE.get(offhand);
-                if (compose instanceof InvWrapper inv) {
-                    return inv.getInv() == playerInv;
-                }
-            } catch (IllegalAccessException | RuntimeException ignored) {
+        if (RANGED_COMPOSE == null) {
+            if (!loggedOffhandComposeMissing) {
+                loggedOffhandComposeMissing = true;
+                VHToolForge.LOG.warn("Missing RangedWrapper.compose field; treating offhand slot as non-player");
             }
+            return false;
         }
-        return true;
+        try {
+            Object compose = RANGED_COMPOSE.get(offhand);
+            if (compose instanceof InvWrapper inv) {
+                return inv.getInv() == playerInv;
+            }
+        } catch (IllegalAccessException | RuntimeException e) {
+            if (!loggedOffhandComposeMissing) {
+                loggedOffhandComposeMissing = true;
+                VHToolForge.LOG.warn("Could not inspect PlayerOffhandInvWrapper.compose; treating offhand slot as non-player", e);
+            }
+            return false;
+        }
+        return false;
     }
 
     private Slots() {}

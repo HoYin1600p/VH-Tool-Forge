@@ -81,6 +81,18 @@ public final class ClientEvents {
         if (e.getWorld().isClientSide()) Scanner.noteBlockClick(e.getPos());
     }
 
+    /** Clears stale block-click tracking when right-clicking an item (e.g. handheld backpack or wireless terminal). */
+    @SubscribeEvent
+    public void onRightClickItem(PlayerInteractEvent.RightClickItem e) {
+        if (e.getWorld().isClientSide()) Scanner.clearLastClick();
+    }
+
+    /** Clears stale block-click tracking when right-clicking empty air. */
+    @SubscribeEvent
+    public void onRightClickEmpty(PlayerInteractEvent.RightClickEmpty e) {
+        if (e.getWorld().isClientSide()) Scanner.clearLastClick();
+    }
+
     /** Clears stale block-click tracking when interacting with an entity instead of a block. */
     @SubscribeEvent
     public void onEntityInteract(PlayerInteractEvent.EntityInteract e) {
@@ -104,11 +116,14 @@ public final class ClientEvents {
         StorageButtons.add(e, acs);
     }
 
-    /** Blocks manual slot/inventory clicks while Collector is running, except left-clicking the active Collect button. */
+    /** Blocks manual slot/inventory clicks while Collector is running, showing status if the Collect button is pressed. */
     @SubscribeEvent
     public void onMouseClicked(ScreenEvent.MouseClickedEvent.Pre e) {
-        if (Collector.running() && e.getScreen() == Collector.activeScreen()
-                && (e.getButton() != 0 || !StorageButtons.isCollectButtonClick(e.getScreen(), e.getMouseX(), e.getMouseY()))) {
+        if (Collector.running() && e.getScreen() == Collector.activeScreen()) {
+            if (e.getButton() == 0 && StorageButtons.isCollectButtonClick(e.getScreen(), e.getMouseX(), e.getMouseY())) {
+                String msg = Collector.status();
+                if (!msg.isEmpty()) Toast.show(msg);
+            }
             StorageButtons.markSwallowed(e.getScreen(), e.getButton());
             e.setCanceled(true);
         }
@@ -139,14 +154,18 @@ public final class ClientEvents {
         }
     }
 
-    /** Blocks inventory item-moving hotkeys while Collector is running, while keeping Escape usable. */
+    /** Blocks inventory item-moving and confirm hotkeys while Collector is running, while keeping Escape usable. */
     @SubscribeEvent
     public void onKeyPressed(ScreenEvent.KeyboardKeyPressedEvent.Pre e) {
         if (!Collector.running() || e.getScreen() != Collector.activeScreen()) return;
-        if (e.getKeyCode() == GLFW.GLFW_KEY_ESCAPE) return;
+        int key = e.getKeyCode();
+        if (key == GLFW.GLFW_KEY_ESCAPE) return;
+        if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER || key == GLFW.GLFW_KEY_SPACE) {
+            e.setCanceled(true);
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         if (mc.options == null) return;
-        int key = e.getKeyCode();
         int scan = e.getScanCode();
         if (mc.options.keySwapOffhand.matches(key, scan)
                 || mc.options.keyDrop.matches(key, scan)

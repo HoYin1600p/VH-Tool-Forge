@@ -203,4 +203,19 @@ class ScannerTest {
         assertTrue(Scanner.isDuplicateCounted(false, legacyWireless, legacyWireless.key));
         assertFalse(Scanner.isDuplicateCounted(true, legacyWireless, legacyWireless.key));
     }
+
+    @Test
+    void isPositionContainerKeyAcceptsOnlyCoordinateContainers() {
+        assertTrue(Scanner.isPositionContainerKey("CONTAINER@minecraft:overworld@10,64,-20"));
+        assertTrue(Scanner.isPositionContainerKey("CONTAINER@minecraft:the_nether@-5,12,0"));
+
+        assertFalse(Scanner.isPositionContainerKey(null));
+        assertFalse(Scanner.isPositionContainerKey("AE2@minecraft:overworld@0,0,0"));
+        assertFalse(Scanner.isPositionContainerKey("RS@minecraft:overworld@0,0,0"));
+        assertFalse(Scanner.isPositionContainerKey("CONTAINER@global@ender_chest:abc-123"));
+        assertFalse(Scanner.isPositionContainerKey("CONTAINER@minecraft:overworld@handheld"));
+        assertFalse(Scanner.isPositionContainerKey("CONTAINER@minecraft:overworld@handheld:abc-123"));
+        assertFalse(Scanner.isPositionContainerKey("CONTAINER@minecraft:overworld@wireless"));
+        assertFalse(Scanner.isPositionContainerKey("CONTAINER@minecraft:overworld@notcoords"));
+    }
 }

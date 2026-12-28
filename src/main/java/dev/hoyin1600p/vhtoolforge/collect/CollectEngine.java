@@ -146,6 +146,7 @@ public final class CollectEngine {
     private int depositBpSlot = -1;
     private int depositStartCount;
     private boolean swapRestoreAttempted;
+    private boolean stopNoSpaceAfterPutBack;
 
     private String lastCommittedFingerprint;
     private String lastCommittedExactKey;
@@ -237,6 +238,7 @@ public final class CollectEngine {
         depositBpSlot = -1;
         depositStartCount = 0;
         swapRestoreAttempted = false;
+        stopNoSpaceAfterPutBack = false;
         restoreBpSlot = -1;
         restoreExpectedCount = 0;
         restoreExpectedFingerprint = null;
@@ -520,19 +522,17 @@ public final class CollectEngine {
         }
         // If current shares lastCommittedFingerprint, SETTLE_BEFORE_PULL already waited out
         // confirmTicks with cursor empty, so clear lastCommittedBatch once the pull succeeded.
-        // For network sources, retain a separate pendingSwapCheck through WAIT_CURSOR so a
-        // delayed exact backpack swap arriving after dispatch is still caught and restored.
+        // Retain a separate pendingSwapCheck through WAIT_CURSOR for both container and network
+        // sources so a delayed exact backpack swap arriving after dispatch is caught and restored.
         if (!lastCommittedBatch.isEmpty()
                 && lastCommittedFingerprint != null
                 && current != null
                 && lastCommittedFingerprint.equals(host.fingerprintOf(current))) {
-            if (!host.isContainerSource()) {
-                pendingSwapBatch.clear();
-                pendingSwapBatch.addAll(lastCommittedBatch);
-                pendingSwapFingerprint = lastCommittedFingerprint;
-                pendingSwapExactKey = lastCommittedExactKey;
-                pendingSwapBpSlot = lastDepositBpSlot;
-            }
+            pendingSwapBatch.clear();
+            pendingSwapBatch.addAll(lastCommittedBatch);
+            pendingSwapFingerprint = lastCommittedFingerprint;
+            pendingSwapExactKey = lastCommittedExactKey;
+            pendingSwapBpSlot = lastDepositBpSlot;
             clearLastCommitted();
         }
         enter(Phase.WAIT_CURSOR, TIMEOUT);
@@ -627,7 +627,7 @@ public final class CollectEngine {
             enter(Phase.DEPOSIT, GAP);
         } else {
             if (!host.hasSafeSpaceFor(current)) {
-                stop(StopReason.NO_SAFE_SPACE);
+                abortNoSafeSpaceHoldingJewel();
                 return;
             }
             int bpSlot = host.backpackSlot();
@@ -779,11 +779,31 @@ public final class CollectEngine {
 
     private void putBack() {
         if (host.isCursorEmpty()) {
+            if (stopNoSpaceAfterPutBack) {
+                stop(StopReason.NO_SAFE_SPACE);
+                return;
+            }
             returned++;
             skipMissing();
         } else if (--timer <= 0) {
             stop(StopReason.PUT_BACK_FAILED);
         }
+    }
+
+    private void abortNoSafeSpaceHoldingJewel() {
+        if (!host.isCursorEmpty() && host.isCursorJewel()) {
+            if (pulledSlot < 0) {
+                if (host.putBackToNetwork()) {
+                    stopNoSpaceAfterPutBack = true;
+                    enter(Phase.PUT_BACK, TIMEOUT);
+                    return;
+                }
+            } else if (canPlaceCursorInSlot(pulledSlot)) {
+                host.leftClick(pulledSlot);
+                if (!running) return;
+            }
+        }
+        stop(StopReason.NO_SAFE_SPACE);
     }
 
     private void deposit() {
@@ -792,7 +812,7 @@ public final class CollectEngine {
             return;
         }
         if (!host.hasSafeSpaceFor(current)) {
-            stop(StopReason.NO_SAFE_SPACE);
+            abortNoSafeSpaceHoldingJewel();
             return;
         }
         if (host.isSameBackpack()) {

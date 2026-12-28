@@ -34,7 +34,7 @@ The planner picks the best set of jewels that fits your tool's capacity and upda
 - **Warnings:** it tells you which targets fall short, what to craft, and whether a high-level jewel would raise the tool's level.
 
 ### 4. Collect it
-Pick a Sophisticated Backpack on the **Plan** tab, then open each storage and press **Collect**. Identical container jewels may be deposited in batches while AE2/RS extraction requests individual copies. The Plan tab ticks them off as they arrive, grouped by storage. Then take the backpack to the Tool Station (Jewel Applicator tab), applying capacity-increasing negative-size unique jewels (like Geode) first.
+Pick a Sophisticated Backpack on the **Plan** tab, then open each storage and press **Collect**. Identical container jewels may be deposited in batches while AE2/RS extraction requests individual copies. The Plan tab ticks them off as they arrive, grouped by storage. Then take the backpack to the Tool Station (Apply Jewels tab), applying capacity-increasing negative-size unique jewels (like Geode) first.
 
 ---
 

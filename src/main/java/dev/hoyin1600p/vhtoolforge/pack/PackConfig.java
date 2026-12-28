@@ -350,6 +350,10 @@ public final class PackConfig {
                         continue;
                     }
                     JsonObject line = e.getAsJsonObject();
+                    if (line.has("steps") || line.has("numbers")) {
+                        problems.add("gear_slots: unsupported steps/numbers line in " + sec.getKey());
+                        continue;
+                    }
                     if (line.has("raw")) {
                         JsonObject raw = optObj(line, "raw");
                         if (raw == null) {
@@ -670,6 +674,14 @@ public final class PackConfig {
         for (JsonElement e : suffix) {
             if (!e.isJsonObject()) continue;
             JsonObject line = e.getAsJsonObject();
+            if (line.has("steps") || line.has("numbers")) {
+                String rejectedAttr = rejectedStepsNumbersAttribute(line, affixMap);
+                if (rejectedAttr != null && Stats.num(rejectedAttr) != null) {
+                    seenAttrs.add(rejectedAttr);
+                }
+                problems.add("gear_slots: unsupported steps/numbers suffix line");
+                continue;
+            }
             JsonObject def = null;
             if (line.has("raw")) {
                 def = optObj(line, "raw");
@@ -695,6 +707,10 @@ public final class PackConfig {
         boolean defUnsupported = affixDef != null && (affixDef.has("steps") || affixDef.has("numbers"));
         if (!lineUnsupported && !defUnsupported) return null;
         String rawAttr = optString(line, "attribute");
+        if (rawAttr == null) {
+            JsonObject raw = optObj(line, "raw");
+            if (raw != null) rawAttr = optString(raw, "attribute");
+        }
         if (rawAttr == null && affixDef != null) rawAttr = optString(affixDef, "attribute");
         return rawAttr != null ? stripNs(rawAttr) : null;
     }

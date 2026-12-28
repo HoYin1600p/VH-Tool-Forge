@@ -769,6 +769,23 @@ class PackConfigTest {
         assertFalse(pc10.numCrafts.containsKey(StatIds.MINING_SPEED));
         assertFalse(pc10.problems.isEmpty());
 
+        // steps/numbers on the outer wrapper of a raw line is rejected before unwrapping and locks the attribute
+        JsonObject outerStepsRaw = json("""
+                {"slots": {"jewel": {
+                  "SUFFIX": [
+                    {
+                      "steps": {"bands": [{"fromLevel": 0, "min": 2.0, "max": 8.0}]},
+                      "raw": {"attribute": "the_vault:mining_speed", "tiers": [{"minLevel": 0, "value": {"min": 8.0, "max": 8.0}}]}
+                    },
+                    {"raw": {"attribute": "the_vault:mining_speed", "tiers": [{"minLevel": 0, "value": {"min": 8.0, "max": 8.0}}]}}
+                  ]
+                }}}
+                """);
+        PackConfig pcOuter = new PackConfig();
+        pcOuter.parseCrafts(recipes, outerStepsRaw, null, id -> id);
+        assertFalse(pcOuter.numCrafts.containsKey(StatIds.MINING_SPEED));
+        assertFalse(pcOuter.problems.isEmpty());
+
         // Top-level PREFIX-only legacy JSON without SUFFIX yields zero numeric crafts and records a problem
         JsonObject prefixOnlyFlat = json("""
                 {"PREFIX": [

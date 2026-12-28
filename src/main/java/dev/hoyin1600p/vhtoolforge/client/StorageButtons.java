@@ -73,6 +73,7 @@ public final class StorageButtons {
 
     private static CompletableFuture<Solver.Result> pendingSolve;
     private static WeakReference<Screen> pendingScreen = new WeakReference<>(null);
+    private static Store pendingStore;
     private static Settings pendingSettings;
     private static long pendingRevision;
 
@@ -171,7 +172,8 @@ public final class StorageButtons {
 
         if (pendingSolve == null) return;
         Screen targetScreen = pendingScreen.get();
-        if (current != targetScreen || !(targetScreen instanceof AbstractContainerScreen<?> acs)) {
+        if (current != targetScreen || !(targetScreen instanceof AbstractContainerScreen<?> acs)
+                || Store.get() != pendingStore || Collector.running()) {
             clearPendingSolve();
             if (scan != null) scan.active = !Collector.running();
             return;
@@ -179,6 +181,7 @@ public final class StorageButtons {
         if (!pendingSolve.isDone()) return;
 
         Solver.Result r;
+        Store expectedStore = pendingStore;
         Settings snap = pendingSettings;
         long rev = pendingRevision;
         try {
@@ -200,7 +203,7 @@ public final class StorageButtons {
         if (scan != null) scan.active = !Collector.running();
 
         Store store = Store.get();
-        if (store.revision() != rev) {
+        if (store != expectedStore || Collector.running() || store.revision() != rev) {
             return;
         }
         if (store.plan != null) {
@@ -211,8 +214,13 @@ public final class StorageButtons {
             startCollector(targetScreen);
             return;
         }
-        if (Backpacks.chosen(store.settings) == null) {
+        Backpacks.Found bp = Backpacks.chosen(store.settings);
+        if (bp == null) {
             Toast.show(I18n.get("message.vhtoolforge.no_backpack"));
+            return;
+        }
+        if (Collector.isOpenBackpackTarget(targetScreen, bp)) {
+            Toast.show(I18n.get("message.vhtoolforge.stopped_same_backpack"));
             return;
         }
         if (!acs.getMenu().getCarried().isEmpty()) {
@@ -247,8 +255,10 @@ public final class StorageButtons {
     }
 
     private static void clearPendingSolve() {
+        if (pendingSolve != null) pendingSolve.cancel(true);
         pendingSolve = null;
         pendingScreen = new WeakReference<>(null);
+        pendingStore = null;
         pendingSettings = null;
         pendingRevision = 0L;
     }
@@ -288,25 +298,34 @@ public final class StorageButtons {
         }
         int columnHeight = HEIGHT * 2 + GAP;
         int above = top - columnHeight - GAP;
+        List<Rect2i> candidates = new ArrayList<>();
         if (isSophisticated(acs) && above >= 2 && right + MARGIN + width <= acs.width - 2) {
             Rect2i soph = new Rect2i(right + MARGIN, above, width, columnHeight);
-            if (countOverlappingSlots(acs, left, top, soph) == 0) return soph;
+            if (countOverlappingSlots(acs, left, top, soph) == 0) {
+                if (widgetOverlapArea(listeners, soph) == 0) return soph;
+                candidates.add(soph);
+            }
         }
         int y = clampY(top, acs.height, columnHeight);
         if (panelRight + MARGIN + width <= acs.width - 2) {
             Rect2i rightSide = new Rect2i(panelRight + MARGIN, y, width, columnHeight);
-            if (countOverlappingSlots(acs, left, top, rightSide) == 0) return rightSide;
+            if (countOverlappingSlots(acs, left, top, rightSide) == 0) {
+                if (widgetOverlapArea(listeners, rightSide) == 0) return rightSide;
+                candidates.add(rightSide);
+            }
         }
         if (panelLeft - MARGIN - width >= 2) {
             Rect2i leftSide = new Rect2i(panelLeft - MARGIN - width, y, width, columnHeight);
-            if (countOverlappingSlots(acs, left, top, leftSide) == 0) return leftSide;
+            if (countOverlappingSlots(acs, left, top, leftSide) == 0) {
+                if (widgetOverlapArea(listeners, leftSide) == 0) return leftSide;
+                candidates.add(leftSide);
+            }
         }
 
         int clampedLeft = clampX(left, acs.width, width);
         int rightEdge = clampX(acs.width - 2 - width, acs.width, width);
         int leftEdge = 2;
         int bottomEdge = clampY(acs.height - 2 - columnHeight, acs.height, columnHeight);
-        List<Rect2i> candidates = new ArrayList<>();
         if (above >= 2) candidates.add(new Rect2i(clampedLeft, above, width, columnHeight));
         if (panelBottom + GAP + columnHeight <= acs.height - 2) {
             candidates.add(new Rect2i(clampedLeft, panelBottom + GAP, width, columnHeight));
@@ -317,18 +336,31 @@ public final class StorageButtons {
         candidates.add(new Rect2i(leftEdge, bottomEdge, width, columnHeight));
 
         Rect2i best = null;
+        int bestWidgetArea = Integer.MAX_VALUE;
         int bestPanelArea = Integer.MAX_VALUE;
         Rect2i panelRect = new Rect2i(panelLeft, top, panelRight - panelLeft, panelBottom - top);
         for (Rect2i c : candidates) {
             if (countOverlappingSlots(acs, left, top, c) > 0) continue;
+            int wArea = widgetOverlapArea(listeners, c);
             int pArea = overlapArea(c, panelRect);
-            if (pArea < bestPanelArea) {
+            if (wArea < bestWidgetArea || (wArea == bestWidgetArea && pArea < bestPanelArea)) {
                 best = c;
+                bestWidgetArea = wArea;
                 bestPanelArea = pArea;
-                if (pArea == 0) break;
+                if (wArea == 0 && pArea == 0) break;
             }
         }
         return best;
+    }
+
+    private static int widgetOverlapArea(List<GuiEventListener> listeners, Rect2i area) {
+        int total = 0;
+        for (GuiEventListener l : listeners) {
+            if (!(l instanceof AbstractWidget w) || !w.visible) continue;
+            if (w.getWidth() <= 0 || w.getHeight() <= 0) continue;
+            total += overlapArea(area, new Rect2i(w.x, w.y, w.getWidth(), w.getHeight()));
+        }
+        return total;
     }
 
     private static int clampX(int x, int screenW, int width) {
@@ -430,6 +462,7 @@ public final class StorageButtons {
                     Settings snap = GSON.fromJson(GSON.toJsonTree(store.settings), Settings.class);
                     Solver.Input in = Planner.input(store);
                     pendingScreen = new WeakReference<>(screen);
+                    pendingStore = store;
                     pendingSettings = snap;
                     pendingRevision = store.revision();
                     pendingSolve = CompletableFuture.supplyAsync(() -> Solver.solve(in), COLLECT_SOLVER);

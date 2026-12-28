@@ -532,12 +532,12 @@ class StoreTest {
         assertTrue(handheld.needsRescan);
         assertFalse(s.hasSourcesNeedingRescan());
 
-        // Rescanning the same legacy @handheld key clears needsRescan and re-enables it
+        // Rescanning the same legacy @handheld key clears needsRescan and preserves exactOld.enabled (false)
         Source sameKeyRescan = new Source();
         sameKeyRescan.key = handheld.key;
         sameKeyRescan.kind = Source.Kind.CONTAINER;
         s.replaceSourceKeysTo(sameKeyRescan, List.of(), List.of(), file);
-        assertTrue(s.source(handheld.key).enabled);
+        assertFalse(s.source(handheld.key).enabled);
         assertFalse(s.source(handheld.key).needsRescan);
 
         // Scanning a UUID-backed handheld keeps legacy @handheld disabled and ignored
@@ -764,12 +764,12 @@ class StoreTest {
         s.sources.remove(legacyEnder);
         assertFalse(s.hasSourcesNeedingRescan());
 
-        // Rescanning the same @wireless key re-enables it and clears needsRescan
+        // Rescanning the same @wireless key clears needsRescan and preserves exactOld.enabled (false)
         Source rescanned = new Source();
         rescanned.key = wireless.key;
         rescanned.kind = Source.Kind.AE2;
         s.replaceSourceKeysTo(rescanned, List.of(), List.of(), file);
-        assertTrue(s.source(wireless.key).enabled);
+        assertFalse(s.source(wireless.key).enabled);
         assertFalse(s.source(wireless.key).needsRescan);
     }
 
@@ -1257,15 +1257,21 @@ class StoreTest {
         // 2. Non-world dir (no level.dat / level.dat_old) returns null (not ambiguous)
         assertNull(Store.readLevelDatName(nonWorld, p -> "should_not_be_called"));
 
-        // 3. Corrupt level.dat with readable level.dat_old falls back to level.dat_old
+        // 3. Present-but-corrupt level.dat returns UNREADABLE_LEVEL_NAME (never trusts stale level.dat_old)
         Path mainDat = sibling.resolve("level.dat");
         Path oldDat = sibling.resolve("level.dat_old");
         Files.writeString(mainDat, "corrupt", StandardCharsets.UTF_8);
         Files.writeString(oldDat, "valid-old", StandardCharsets.UTF_8);
+        assertEquals(Store.UNREADABLE_LEVEL_NAME, Store.readLevelDatName(sibling,
+                p -> p.getFileName().toString().equals("level.dat_old") ? "RecoveredName" : null));
+
+        // 3b. Missing level.dat with readable level.dat_old falls back to level.dat_old
+        Files.delete(mainDat);
         assertEquals("RecoveredName", Store.readLevelDatName(sibling,
                 p -> p.getFileName().toString().equals("level.dat_old") ? "RecoveredName" : null));
 
         // 4. Both unreadable -> UNREADABLE_LEVEL_NAME -> fails closed in isAmbiguousLegacy and preserves v1 file
+        Files.writeString(mainDat, "corrupt", StandardCharsets.UTF_8);
         assertEquals(Store.UNREADABLE_LEVEL_NAME, Store.readLevelDatName(sibling, p -> null));
         assertTrue(Store.isAmbiguousLegacy(savesDir, "Main", "Main",
                 dir -> Store.UNREADABLE_LEVEL_NAME));
@@ -1276,5 +1282,91 @@ class StoreTest {
                 j -> true, dir -> Store.UNREADABLE_LEVEL_NAME);
         assertTrue(blockedUnreadable.loadFailed);
         assertEquals(v1Text, Files.readString(legacyV1, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void replaceSourceKeysDoesNotRewriteForeignPlanOrForeignEnderTarget(@TempDir Path dir) {
+        Path file = dir.resolve("server_foreign.json");
+        Store s = Store.loadFrom(file, null, "server_foreign", j -> true);
+        Source oldSrc = new Source();
+        oldSrc.key = "CONTAINER@minecraft:overworld@1,64,1";
+        oldSrc.kind = Source.Kind.CONTAINER;
+        oldSrc.label = "Ender Chest";
+        s.sources.add(oldSrc);
+        Jewel planned = storedJewel(oldSrc.key + "|p|1", oldSrc.key, "{p:1}", 2.0);
+        s.plan = List.of(planned);
+        s.planOwnerUuid = "owner-uuid";
+
+        // Foreign player rescanning into their own Ender Chest key must not rewrite owner's plan
+        Source foreignEnder = new Source();
+        foreignEnder.key = "CONTAINER@global@ender_chest:other-uuid";
+        foreignEnder.kind = Source.Kind.CONTAINER;
+        foreignEnder.label = "Ender Chest";
+        s.replaceSourceKeysTo(foreignEnder, List.of(), List.of(oldSrc.key), file);
+        assertEquals(oldSrc.key, s.plan.get(0).sourceKey);
+    }
+
+    @Test
+    void multiplayerWorldKeyHashesUnsafeIpUnlessLegacyFileExists(@TempDir Path dataDir) throws Exception {
+        String ip = "play.example.com:25565";
+        String hashed = Store.multiplayerWorldKey(dataDir, ip);
+        assertTrue(hashed.startsWith("server_play.example.com_25565_"));
+
+        Path legacy = dataDir.resolve("server_play.example.com_25565.json");
+        Files.writeString(legacy, "{}", StandardCharsets.UTF_8);
+        assertEquals("server_play.example.com_25565", Store.multiplayerWorldKey(dataDir, ip));
+    }
+
+    @Test
+    void validateAndSanitizeFiltersNonFiniteValuesAndClearsPlanOwner(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("nonfinite.json");
+        Files.writeString(file, """
+                {
+                  "schemaVersion": 3,
+                  "settings": {
+                    "targets": {
+                      "mining_speed": {"value": 10.0, "rank": 1},
+                      "durability": {"value": 1e309, "rank": 2}
+                    }
+                  },
+                  "sources": [{"key": "src", "kind": "CONTAINER", "label": "Chest"}],
+                  "jewels": [
+                    {"id": "src|1", "sourceKey": "src", "snbt": "{}", "nums": {"mining_speed": 2.0, "reach": 1e309}}
+                  ],
+                  "plan": [{"id": "src|bad", "sourceKey": "src", "kind": "STORED"}],
+                  "planOwnerUuid": "uuid-a",
+                  "collected": ["src|bad"]
+                }
+                """, StandardCharsets.UTF_8);
+
+        Store s = Store.loadFrom(file, null, "nonfinite", j -> true);
+        assertTrue(s.settings.targets.containsKey("mining_speed"));
+        assertFalse(s.settings.targets.containsKey("durability"));
+        assertTrue(s.jewels.get(0).nums.containsKey("mining_speed"));
+        assertFalse(s.jewels.get(0).nums.containsKey("reach"));
+        assertTrue(s.source("src").needsRescan);
+        assertNull(s.plan);
+        assertNull(s.planOwnerUuid);
+        assertTrue(s.collected.isEmpty());
+    }
+
+    @Test
+    void retainIfUnsavedAndProbeFileBehavior(@TempDir Path dir) throws Exception {
+        Store.clearPendingUnsavedForTest();
+        try {
+            Store dirty = Store.loadFrom(dir.resolve("local_keep.json"), null, "local_keep", j -> true);
+            dirty.markDirty();
+            Store.retainIfUnsaved(dirty);
+            assertTrue(Store.hasPendingUnsaved());
+            assertEquals(dirty, Store.pendingUnsaved("local_keep"));
+        } finally {
+            Store.clearPendingUnsavedForTest();
+        }
+
+        assertEquals(Store.FilePresence.MISSING, Store.probeFile(dir.resolve("absent")));
+        Path regular = dir.resolve("present.json");
+        Files.writeString(regular, "{}", StandardCharsets.UTF_8);
+        assertEquals(Store.FilePresence.PRESENT, Store.probeFile(regular));
+        assertEquals(Store.FilePresence.UNREADABLE, Store.probeFile(dir));
     }
 }

@@ -141,31 +141,43 @@ final class PlanTab {
         int headerH = twoLineHeader ? 31 : 22;
         int rows = (js.size() + perRow - 1) / perRow;
         int gh = headerH + rows * 20 + 6;
+        if (y + gh <= ctx.contentTop || y >= ctx.contentBottom) return gh;
+
         fill(pose, x, y, x + leftW, y + gh, TILE);
         outline(pose, x, y, leftW, gh, CARD_EDGE);
 
-        String shownTitle = ellipsize(title.title(), availTitle);
-        ctx.font.draw(pose, shownTitle, titleX, y + 7, WHITE);
-        int cntColor = uncertain > 0 ? PART : (done == js.size() && done > 0 ? GOOD : DIM);
-        ctx.font.draw(pose, cnt, x + leftW - 8 - cntW, y + 7, cntColor);
+        if (y + headerH > ctx.contentTop && y < ctx.contentBottom) {
+            String shownTitle = ellipsize(title.title(), availTitle);
+            ctx.font.draw(pose, shownTitle, titleX, y + 7, WHITE);
+            int cntColor = uncertain > 0 ? PART : (done == js.size() && done > 0 ? GOOD : DIM);
+            ctx.font.draw(pose, cnt, x + leftW - 8 - cntW, y + 7, cntColor);
 
-        boolean truncated = !shownTitle.equals(title.title());
-        if (inlineSub) {
-            ctx.font.draw(pose, title.sub(), titleX + ctx.font.width(shownTitle) + 6, y + 7, NOTE);
-        } else if (twoLineHeader) {
-            String shownSub = ellipsize(title.sub(), Math.max(20, leftW - 16));
-            if (!shownSub.equals(title.sub())) truncated = true;
-            ctx.font.draw(pose, shownSub, titleX, y + 17, NOTE);
-        }
-        if (truncated) {
-            List<Component> tip = new ArrayList<>();
-            tip.add(new TextComponent(title.title()).withStyle(ChatFormatting.WHITE));
-            if (!title.sub().isEmpty()) tip.add(new TextComponent(title.sub()).withStyle(ChatFormatting.GRAY));
-            ctx.hit(x, y, leftW, headerH, null, () -> tip);
+            boolean truncated = !shownTitle.equals(title.title());
+            if (inlineSub) {
+                ctx.font.draw(pose, title.sub(), titleX + ctx.font.width(shownTitle) + 6, y + 7, NOTE);
+            } else if (twoLineHeader) {
+                String shownSub = ellipsize(title.sub(), Math.max(20, leftW - 16));
+                if (!shownSub.equals(title.sub())) truncated = true;
+                ctx.font.draw(pose, shownSub, titleX, y + 17, NOTE);
+            }
+            if (truncated) {
+                List<Component> tip = new ArrayList<>();
+                tip.add(new TextComponent(title.title()).withStyle(ChatFormatting.WHITE));
+                if (!title.sub().isEmpty()) tip.add(new TextComponent(title.sub()).withStyle(ChatFormatting.GRAY));
+                ctx.hit(x, y, leftW, headerH, null, () -> tip);
+            }
         }
         int gy = y + headerH;
-        for (int k = 0; k < js.size(); k++) {
-            drawJewelSlot(pose, js.get(k), x + 8 + (k % perRow) * 20, gy + (k / perRow) * 20);
+        int firstRow = Math.max(0, (ctx.contentTop - gy) / 20);
+        int lastRow = Math.min(rows - 1, (ctx.contentBottom - 1 - gy) / 20);
+        for (int r = firstRow; r <= lastRow; r++) {
+            int ry = gy + r * 20;
+            if (ry + 18 <= ctx.contentTop || ry >= ctx.contentBottom) continue;
+            int start = r * perRow;
+            int end = Math.min(js.size(), start + perRow);
+            for (int k = start; k < end; k++) {
+                drawJewelSlot(pose, js.get(k), x + 8 + (k - start) * 20, ry);
+            }
         }
         return gh;
     }

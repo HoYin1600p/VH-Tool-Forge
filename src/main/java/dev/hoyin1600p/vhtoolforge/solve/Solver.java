@@ -378,7 +378,7 @@ public final class Solver {
             }
 
             if (StatIds.LOOTER_AFFINITY.equals(flag)) {
-                List<Jewel> chestBundle = findChestBundle(in.pool, in.crafts, locked, currentFlags);
+                List<Jewel> chestBundle = findChestBundle(in, currentTotals, locked, currentFlags);
                 if (chestBundle != null && !chestBundle.isEmpty()) {
                     int totalSize = 0;
                     int craftCount = 0;
@@ -540,6 +540,27 @@ public final class Solver {
     private record FlagCand(Jewel jewel, int mask, int size, int isCraft, double secondary) {}
 
     /**
+     * Compact signature of the unsatisfied secondary goal numeric stats and nice-to-have flags
+     * a jewel touches, so bounded flag dedup preserves complementary secondary profiles.
+     */
+    private static String secondaryProfile(Jewel j, Input in, Totals baseTotals) {
+        StringBuilder sb = new StringBuilder(32);
+        for (NumGoal g : in.goals) {
+            if (g.target() <= 0) continue;
+            Double v = j.nums.get(g.stat());
+            if (v == null || v <= 0) continue;
+            double fromBase = baseTotals.nums.getOrDefault(g.stat(), 0.0);
+            if (g.base() + fromBase >= g.target() - TOLERANCE) continue;
+            if (g.jewelCap() > 0 && fromBase >= g.jewelCap() - TOLERANCE) continue;
+            sb.append('N').append(g.stat()).append(',');
+        }
+        for (String f : in.niceFlags) {
+            if (!baseTotals.hasFlag(f) && jewelSatisfies(j, f)) sb.append('F').append(f).append(',');
+        }
+        return sb.toString();
+    }
+
+    /**
      * Marginal weighted numeric goal progress (capped by remaining target headroom and {@code jewelCap})
      * plus nice-to-have flag coverage not already satisfied by {@code baseTotals}.
      */
@@ -667,7 +688,8 @@ public final class Solver {
             if (j.size < 0) {
                 raw.add(fc);
             } else {
-                String dk = mask + "|0|" + (j.uniqueKey == null ? "" : j.uniqueKey);
+                String dk = mask + "|0|" + (j.uniqueKey == null ? "" : j.uniqueKey)
+                        + "|" + secondaryProfile(j, in, forcedTotals);
                 FlagCand prev = bestNonNeg.get(dk);
                 if (prev == null || fc.size < prev.size
                         || (fc.size == prev.size && fc.secondary > prev.secondary + TOLERANCE)) {
@@ -683,7 +705,7 @@ public final class Solver {
             if (cj.size < 0) {
                 raw.add(fc);
             } else {
-                String dk = mask + "|1|";
+                String dk = mask + "|1|" + secondaryProfile(cj, in, forcedTotals);
                 FlagCand prev = bestNonNeg.get(dk);
                 if (prev == null || fc.size < prev.size
                         || (fc.size == prev.size && fc.secondary > prev.secondary + TOLERANCE)) {
@@ -815,10 +837,10 @@ public final class Solver {
 
     /**
      * Exact 4-bit bitmask DP finding the minimum-total-size set of distinct stored jewels and/or
-     * individual chest-affinity crafts covering all missing chest affinities, preferring fewer crafts
-     * on equal size, or null if impossible.
+     * individual chest-affinity crafts covering all missing chest affinities, breaking ties by
+     * fewer crafts, higher marginal secondary contribution, then fewer jewels, or null if impossible.
      */
-    private static List<Jewel> findChestBundle(List<Jewel> pool, Map<String, Craft> crafts, List<Jewel> locked, Set<String> currentFlags) {
+    private static List<Jewel> findChestBundle(Input in, Totals baseTotals, List<Jewel> locked, Set<String> currentFlags) {
         int needMask = 0;
         for (int b = 0; b < CHEST_LIST.size(); b++) {
             if (!currentFlags.contains(CHEST_LIST.get(b))) needMask |= 1 << b;
@@ -827,6 +849,7 @@ public final class Solver {
         int states = 1 << CHEST_LIST.size();
         int[] dpSize = new int[states];
         int[] dpCrafts = new int[states];
+        double[] dpSecondary = new double[states];
         Arrays.fill(dpSize, Integer.MAX_VALUE);
         Arrays.fill(dpCrafts, Integer.MAX_VALUE);
         @SuppressWarnings("unchecked")
@@ -835,14 +858,14 @@ public final class Solver {
         dpCrafts[0] = 0;
         dpJewels[0] = List.of();
 
-        List<Jewel> options = new ArrayList<>(pool.size() + CHEST_LIST.size());
-        for (Jewel j : pool) {
+        List<Jewel> options = new ArrayList<>(in.pool.size() + CHEST_LIST.size());
+        for (Jewel j : in.pool) {
             if (!locked.contains(j) && !clashesUnique(locked, j)) options.add(j);
         }
         for (int b = 0; b < CHEST_LIST.size(); b++) {
             if ((needMask & (1 << b)) == 0) continue;
             String cf = CHEST_LIST.get(b);
-            Craft c = crafts.get(cf);
+            Craft c = in.crafts.get(cf);
             if (c != null) options.add(craftPlaceholder(cf, c));
         }
 
@@ -853,6 +876,7 @@ public final class Solver {
             }
             if (mask == 0) continue;
             int isCraft = j.kind == Jewel.Kind.CRAFT ? 1 : 0;
+            double sec = secondaryContribution(j, in, baseTotals);
             for (int cur = states - 1; cur >= 0; cur--) {
                 if (dpSize[cur] == Integer.MAX_VALUE) continue;
                 int next = cur | mask;
@@ -869,14 +893,18 @@ public final class Solver {
                 }
                 int candSize = dpSize[cur] + j.size;
                 int candCrafts = dpCrafts[cur] + isCraft;
+                double candSec = dpSecondary[cur] + sec;
                 int candLen = dpJewels[cur].size() + 1;
                 boolean better = candSize < dpSize[next]
                         || (candSize == dpSize[next] && candCrafts < dpCrafts[next])
                         || (candSize == dpSize[next] && candCrafts == dpCrafts[next]
-                        && (dpJewels[next] == null || candLen < dpJewels[next].size()));
+                        && (candSec > dpSecondary[next] + TOLERANCE
+                        || (Math.abs(candSec - dpSecondary[next]) <= TOLERANCE
+                        && (dpJewels[next] == null || candLen < dpJewels[next].size()))));
                 if (better) {
                     dpSize[next] = candSize;
                     dpCrafts[next] = candCrafts;
+                    dpSecondary[next] = candSec;
                     List<Jewel> list = new ArrayList<>(candLen);
                     list.addAll(dpJewels[cur]);
                     list.add(j);

@@ -57,7 +57,7 @@ final class RsBridge {
         return out;
     }
 
-    /** Asks the grid to put this jewel on the cursor (no extract flags = cursor). */
+    /** Asks the grid to put this jewel on the cursor (EXTRACT_SINGLE = exactly one copy onto cursor). */
     static boolean pull(Screen screen, Jewel j) {
         return pullKey(screen, j) != null;
     }

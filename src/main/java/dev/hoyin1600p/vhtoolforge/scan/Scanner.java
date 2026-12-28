@@ -627,6 +627,14 @@ public final class Scanner {
                 && (srcKey.endsWith("@handheld") || srcKey.endsWith("@wireless"));
     }
 
+    /** True if {@code key} is a position-keyed container source ({@code CONTAINER@<dim>@<x>,<y>,<z>}). */
+    static boolean isPositionContainerKey(String key) {
+        if (key == null || !key.startsWith("CONTAINER@") || key.contains("@ender_chest")) return false;
+        int lastAt = key.lastIndexOf('@');
+        if (lastAt < 0 || lastAt + 1 >= key.length()) return false;
+        return key.substring(lastAt + 1).matches("-?\\d+,-?\\d+,-?\\d+");
+    }
+
     /** Reads every identified jewel the screen shows and saves them as this storage's contents. */
     public static int scan(Screen screen) {
         lastScanNotice = null;
@@ -653,22 +661,25 @@ public final class Scanner {
                 if (alias != null && !alias.equals(src.key) && !aliases.contains(alias)) aliases.add(alias);
             }
         }
-        // Alias 1.0.0 position-keyed Ender Chest sources (and global legacy key in single-player).
+        // Alias 1.0.0 position-keyed Ender Chest sources (and global legacy key) in single-player only.
         if (src.key.contains("@ender_chest")) {
-            String enderName = Blocks.ENDER_CHEST.getName().getString();
-            for (Source existing : store.sources) {
-                if (existing == null || existing.key == null || existing.key.equals(src.key)) continue;
-                if (existing.kind == Source.Kind.CONTAINER && existing.x != null
-                        && !existing.legacyEnderChecked
-                        && (enderName.equals(existing.label) || Store.isLegacyEnderChestLabel(existing.label))
-                        && !aliases.contains(existing.key)) {
-                    aliases.add(existing.key);
-                }
-            }
             Minecraft mc = Minecraft.getInstance();
-            String globalLegacy = enderChestKey();
-            if (mc.getSingleplayerServer() != null && !src.key.equals(globalLegacy) && !aliases.contains(globalLegacy)) {
-                aliases.add(globalLegacy);
+            if (mc.getSingleplayerServer() != null) {
+                String enderName = Blocks.ENDER_CHEST.getName().getString();
+                for (Source existing : store.sources) {
+                    if (existing == null || existing.key == null || existing.key.equals(src.key)) continue;
+                    if (existing.kind == Source.Kind.CONTAINER && existing.x != null
+                            && !existing.legacyEnderChecked
+                            && isPositionContainerKey(existing.key)
+                            && (enderName.equals(existing.label) || Store.isLegacyEnderChestLabel(existing.label))
+                            && !aliases.contains(existing.key)) {
+                        aliases.add(existing.key);
+                    }
+                }
+                String globalLegacy = enderChestKey();
+                if (!src.key.equals(globalLegacy) && !aliases.contains(globalLegacy)) {
+                    aliases.add(globalLegacy);
+                }
             }
         }
 
