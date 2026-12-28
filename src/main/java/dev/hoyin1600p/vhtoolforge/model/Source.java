@@ -20,6 +20,12 @@ public final class Source {
     /** When the storage was scanned, in epoch milliseconds. */
     public long scannedAt;
     public boolean enabled = true;
+    /** True when schema migration could not reparse one or more jewels from this source. */
+    public boolean needsRescan;
+    /** True once this source has been freshly scanned under the schema-3 Ender Chest check. */
+    public boolean legacyEnderChecked;
+    /** True when the player explicitly opted to keep this AE2/RS source enabled despite matching another network. */
+    public boolean allowDuplicateNetwork;
 
     /** The translated name of the storage kind. */
     public String kindName() {
@@ -30,8 +36,9 @@ public final class Source {
         };
     }
 
-    /** The block position, or a note that the terminal is wireless or handheld. */
+    /** The block position, or a note that the terminal is wireless, handheld, or an Ender Chest. */
     public String where() {
+        if (key != null && key.contains("@ender_chest")) return I18n.get("gui.vhtoolforge.source.ender_chest");
         if (x == null) return I18n.get("gui.vhtoolforge.source.wireless");
         return x + ", " + y + ", " + z;
     }

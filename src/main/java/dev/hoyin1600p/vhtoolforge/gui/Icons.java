@@ -30,6 +30,7 @@ public final class Icons {
         tex(StatIds.COPIOUSLY, "faceted_focus/copiously");
         tex(StatIds.DURABILITY, "faceted_focus/durability");
         tex(StatIds.REACH, "faceted_focus/reach");
+        tex(StatIds.LOOTER_AFFINITY, "skills/hunter");
         tex(StatIds.WOODEN_AFFINITY, "skills/hunter_wooden");
         tex(StatIds.ORNATE_AFFINITY, "skills/hunter_ornate");
         tex(StatIds.GILDED_AFFINITY, "skills/hunter_gilded");
@@ -38,7 +39,8 @@ public final class Icons {
     }
 
     private static void tex(String stat, String path) {
-        TEXTURES.put(stat, new ResourceLocation("the_vault", "textures/item/" + path + ".png"));
+        ResourceLocation rl = ResourceLocation.tryParse("the_vault:textures/item/" + path + ".png");
+        if (rl != null) TEXTURES.put(stat, rl);
     }
 
     private static ItemStack itemFor(String stat) {
@@ -58,7 +60,8 @@ public final class Icons {
     }
 
     static ItemStack vhItem(String path, Item fallback) {
-        var item = Registry.ITEM.get(new ResourceLocation("the_vault", path));
+        ResourceLocation rl = ResourceLocation.tryParse("the_vault:" + path);
+        var item = rl == null ? Items.AIR : Registry.ITEM.get(rl);
         return new ItemStack(item == Items.AIR ? fallback : item);
     }
 

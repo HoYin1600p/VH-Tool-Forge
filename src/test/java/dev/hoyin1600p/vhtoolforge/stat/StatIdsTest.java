@@ -31,6 +31,7 @@ class StatIdsTest {
         assertEquals("shovelling", StatIds.SHOVELLING);
         assertEquals("reaping", StatIds.REAPING);
         assertEquals("hammering", StatIds.HAMMERING);
+        assertEquals("looter_affinity", StatIds.LOOTER_AFFINITY);
         assertEquals("wooden_affinity", StatIds.WOODEN_AFFINITY);
         assertEquals("ornate_affinity", StatIds.ORNATE_AFFINITY);
         assertEquals("gilded_affinity", StatIds.GILDED_AFFINITY);
@@ -40,6 +41,8 @@ class StatIdsTest {
         assertEquals("pulverizing", StatIds.PULVERIZING);
         assertEquals("hydrovoid", StatIds.HYDROVOID);
         assertEquals("jewel_size", StatIds.JEWEL_SIZE);
+        assertTrue(Stats.flag(StatIds.LOOTER_AFFINITY) != null);
+        assertEquals("Looter Affinity", Stats.name(StatIds.LOOTER_AFFINITY));
     }
 
     @Test

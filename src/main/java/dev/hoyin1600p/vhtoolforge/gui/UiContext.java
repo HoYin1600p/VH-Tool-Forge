@@ -37,6 +37,8 @@ final class UiContext {
     // Layout
     int contentTop, contentBottom, leftX, leftW, rightX, rightW;
     int contentHeight;
+    /** True while rendering inside the scissored scrolling tab body, so hits record {@code scrollable}. */
+    boolean inScrollList;
 
     UiContext(Store store, PackConfig pack, SolveService solve) {
         this.store = store;
@@ -45,10 +47,10 @@ final class UiContext {
         this.solve = solve;
     }
 
-    /** Something the plan depends on changed: save it and solve again. */
+    /** Something the plan depends on changed: queue a debounced save and solve again. */
     void changed() {
         solve.markDirty();
-        store.save();
+        store.markDirty();
     }
 
     int scrollOf(Tab tab) {
@@ -57,6 +59,6 @@ final class UiContext {
 
     /** Adds a clickable and/or hoverable area with a text tooltip (or none). */
     void hit(int x, int y, int w, int h, Runnable action, Supplier<List<Component>> tooltip) {
-        hits.add(new HitArea(x, y, w, h, action, tooltip, null));
+        hits.add(new HitArea(x, y, w, h, action, tooltip, null, inScrollList));
     }
 }

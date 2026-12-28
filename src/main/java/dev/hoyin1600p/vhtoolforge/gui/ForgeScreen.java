@@ -84,11 +84,13 @@ public final class ForgeScreen extends Screen {
         int inner = width - 32;
         if (tab == Tab.SOURCES) {
             ctx.leftW = inner;
+        } else if (width < 460) {
+            ctx.leftW = Math.max(150, (int) (inner * 0.56));
         } else {
             ctx.leftW = Math.max(220, (int) (inner * 0.60));
         }
         ctx.rightX = ctx.leftX + ctx.leftW + 10;
-        ctx.rightW = width - 16 - ctx.rightX;
+        ctx.rightW = Math.max(80, width - 16 - ctx.rightX);
 
         picker = new ToolPickerPanel(ctx);
         addRenderableWidget(picker.maxLevelBox());
@@ -122,6 +124,7 @@ public final class ForgeScreen extends Screen {
         picker.tick();
         for (Placed p : placed) if (p.w() instanceof EditBox eb) eb.tick();
         ctx.solve.tick();
+        ctx.store.flushIfDue();
     }
 
     // ---------------------------------------------------------------- rendering
@@ -140,14 +143,19 @@ public final class ForgeScreen extends Screen {
         fill(pose, 10, ctx.contentTop - 6, width - 10, height - 8, INSET);
         positionPlaced();
         enableScissor(ctx.leftX, ctx.contentTop, ctx.leftX + ctx.leftW, ctx.contentBottom);
-        switch (tab) {
-            case TARGETS -> targetsTab.render(pose, mx, my);
-            case SOURCES -> sourcesTab.render(pose, mx, my);
-            case PLAN -> planTab.render(pose);
+        ctx.inScrollList = true;
+        try {
+            switch (tab) {
+                case TARGETS -> targetsTab.render(pose, mx, my);
+                case SOURCES -> sourcesTab.render(pose, mx, my);
+                case PLAN -> planTab.render(pose);
+            }
+            // widgets inside the list are drawn under the scissor
+            for (Placed p : placed) p.w().render(pose, mx, my, pt);
+        } finally {
+            ctx.inScrollList = false;
+            disableScissor();
         }
-        // widgets inside the list are drawn under the scissor
-        for (Placed p : placed) p.w().render(pose, mx, my, pt);
-        disableScissor();
         if (tab == Tab.TARGETS) targetsTab.renderPreviewColumn(pose);
         if (tab == Tab.PLAN) planTab.renderBackpackColumn(pose, mx, my);
 
@@ -161,21 +169,37 @@ public final class ForgeScreen extends Screen {
     /** Title, the Scan and Collect buttons switch, and the plan-locked hint. */
     private void drawTopBar(PoseStack pose, int mx, int my) {
         Settings s = ctx.s;
-        font.draw(pose, I18n.get("gui.vhtoolforge.title"), 16, 14, TITLE);
+        String title = I18n.get("gui.vhtoolforge.title");
         String toggle = I18n.get("gui.vhtoolforge.topbar.buttons_toggle",
                 I18n.get(s.showStorageButtons ? "gui.vhtoolforge.topbar.on" : "gui.vhtoolforge.topbar.off"));
-        int tw = font.width(toggle) + 16;
+        int maxToggleW = Math.max(60, width - 32 - 60);
+        int tw = Math.min(maxToggleW, font.width(toggle) + 16);
+        String shownToggle = font.width(toggle) + 12 <= tw ? toggle
+                : font.plainSubstrByWidth(toggle, Math.max(12, tw - 16)) + "…";
         int tx = width - 16 - tw;
-        button(font, pose, tx, 9, tw, 16, toggle, mx, my);
+        button(font, pose, tx, 9, tw, 16, shownToggle, mx, my);
         if (!s.showStorageButtons) fill(pose, tx + 1, 10, tx + tw - 1, 24, SHADE_LIGHT);
         ctx.hit(tx, 9, tw, 16, () -> {
             s.showStorageButtons = !s.showStorageButtons;
             ctx.changed();
         }, () -> List.of(new TranslatableComponent("tooltip.vhtoolforge.storage_buttons"),
                 new TranslatableComponent("tooltip.vhtoolforge.storage_buttons_note").withStyle(ChatFormatting.GRAY)));
+
+        int titleMaxW = Math.max(24, tx - 24);
+        String shownTitle = font.width(title) <= titleMaxW ? title
+                : font.plainSubstrByWidth(title, Math.max(10, titleMaxW - font.width("…"))) + "…";
+        font.draw(pose, shownTitle, 16, 14, TITLE);
+
         boolean locked = ctx.store.plan != null;
         String hint = I18n.get(locked ? "gui.vhtoolforge.topbar.plan_locked" : "gui.vhtoolforge.topbar.plan_live");
-        font.draw(pose, hint, tx - 10 - font.width(hint), 14, locked ? HINT_LOCKED : HINT_LIVE);
+        int gapLeft = 16 + font.width(shownTitle) + 8;
+        int gapRight = tx - 8;
+        int gapW = gapRight - gapLeft;
+        if (gapW >= 24) {
+            String shownHint = font.width(hint) <= gapW ? hint
+                    : font.plainSubstrByWidth(hint, Math.max(10, gapW - font.width("…"))) + "…";
+            font.draw(pose, shownHint, gapRight - font.width(shownHint), 14, locked ? HINT_LOCKED : HINT_LIVE);
+        }
     }
 
     private void drawScrollbar(PoseStack pose) {
@@ -205,15 +229,26 @@ public final class ForgeScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (dropdown.isOpen()) {
-            dropdown.click(mx, my);
+            if (button == 0) dropdown.click(mx, my);
+            else dropdown.close();
             return true;
         }
-        if (super.mouseClicked(mx, my, button)) return true;
+        if (super.mouseClicked(mx, my, button)) {
+            var focused = getFocused();
+            if (picker.maxLevelBox() != focused) picker.maxLevelBox().setFocus(false);
+            if (picker.extraCapBox() != focused) picker.extraCapBox().setFocus(false);
+            for (Placed p : placed) {
+                if (p.w() instanceof EditBox eb && eb != focused) eb.setFocus(false);
+            }
+            return true;
+        }
         HitArea h = HitArea.clickable(ctx, mx, my);
         if (h != null) {
-            minecraft.getSoundManager().play(SimpleSoundInstance.forUI(
-                    SoundEvents.UI_BUTTON_CLICK, 1.0f));
-            h.action().run();
+            if (button == 0) {
+                minecraft.getSoundManager().play(SimpleSoundInstance.forUI(
+                        SoundEvents.UI_BUTTON_CLICK, 1.0f));
+                h.action().run();
+            }
             return true;
         }
         // clicking empty space drops text focus

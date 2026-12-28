@@ -57,6 +57,7 @@ public final class Stats {
             new Flag(StatIds.SHOVELLING, "Shovelling", 0xE2E69F, true, false, false),
             new Flag(StatIds.REAPING, "Reaping", 0x3B8A40, true, false, false),
             new Flag(StatIds.HAMMERING, "Hammering", 0x25D4A5, true, true, false),
+            new Flag(StatIds.LOOTER_AFFINITY, "Looter Affinity", 0xFF7091, false, false, false),
             new Flag(StatIds.WOODEN_AFFINITY, "Wooden Affinity", 0xAB6A2E, false, false, false),
             new Flag(StatIds.ORNATE_AFFINITY, "Ornate Affinity", 0xEC2525, false, false, false),
             new Flag(StatIds.GILDED_AFFINITY, "Gilded Affinity", 0xFFE42C, false, false, false),

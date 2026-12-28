@@ -16,7 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 public final class JeiCompat implements IModPlugin {
     @Override
     public ResourceLocation getPluginUid() {
-        return new ResourceLocation(VHToolForge.MOD_ID, "storage_buttons");
+        return ResourceLocation.tryParse(VHToolForge.MOD_ID + ":storage_buttons");
     }
 
     @Override

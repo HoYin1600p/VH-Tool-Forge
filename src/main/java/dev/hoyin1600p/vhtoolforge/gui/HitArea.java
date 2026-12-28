@@ -10,15 +10,18 @@ import java.util.function.Supplier;
  * A clickable or hoverable area drawn by hand. The screen rebuilds the list every frame; later entries sit on
  * top of earlier ones. An area can run an action when clicked and show a text tooltip or an item tooltip.
  */
-record HitArea(int x, int y, int w, int h, Runnable action, Supplier<List<Component>> tooltip, ItemStack tooltipStack) {
+record HitArea(int x, int y, int w, int h, Runnable action, Supplier<List<Component>> tooltip, ItemStack tooltipStack, boolean scrollable) {
+    HitArea(int x, int y, int w, int h, Runnable action, Supplier<List<Component>> tooltip, ItemStack tooltipStack) {
+        this(x, y, w, h, action, tooltip, tooltipStack, false);
+    }
+
     boolean in(double mx, double my) {
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
     /** Areas in the scrolling list only count while the mouse is inside the visible part of it. */
     private boolean hiddenByScroll(UiContext ctx, double my) {
-        boolean inList = y >= ctx.contentTop - 1 && x < ctx.leftX + ctx.leftW && x >= ctx.leftX;
-        return inList && (my < ctx.contentTop || my >= ctx.contentBottom);
+        return scrollable && (my < ctx.contentTop || my >= ctx.contentBottom);
     }
 
     /** The topmost area under the mouse that has an action, or null. */

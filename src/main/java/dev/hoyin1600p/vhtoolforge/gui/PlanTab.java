@@ -2,6 +2,7 @@ package dev.hoyin1600p.vhtoolforge.gui;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.hoyin1600p.vhtoolforge.collect.Backpacks;
+import dev.hoyin1600p.vhtoolforge.data.Store;
 import dev.hoyin1600p.vhtoolforge.model.Jewel;
 import dev.hoyin1600p.vhtoolforge.model.Source;
 import dev.hoyin1600p.vhtoolforge.solve.Solver;
@@ -26,10 +27,12 @@ import static dev.hoyin1600p.vhtoolforge.gui.GuiDraw.slot;
 import static dev.hoyin1600p.vhtoolforge.gui.Palette.BACKPACK_SELECTED;
 import static dev.hoyin1600p.vhtoolforge.gui.Palette.BAD;
 import static dev.hoyin1600p.vhtoolforge.gui.Palette.CARD_EDGE;
-import static dev.hoyin1600p.vhtoolforge.gui.Palette.CRAFT;
 import static dev.hoyin1600p.vhtoolforge.gui.Palette.DIM;
+import static dev.hoyin1600p.vhtoolforge.gui.Palette.DISABLED;
+import static dev.hoyin1600p.vhtoolforge.gui.Palette.EDGE;
 import static dev.hoyin1600p.vhtoolforge.gui.Palette.GOOD;
 import static dev.hoyin1600p.vhtoolforge.gui.Palette.NOTE;
+import static dev.hoyin1600p.vhtoolforge.gui.Palette.PART;
 import static dev.hoyin1600p.vhtoolforge.gui.Palette.ROW;
 import static dev.hoyin1600p.vhtoolforge.gui.Palette.SHADE_COLLECTED;
 import static dev.hoyin1600p.vhtoolforge.gui.Palette.TEXT;
@@ -40,6 +43,8 @@ import static net.minecraft.client.gui.GuiComponent.fill;
 /** The Plan tab: the chosen jewels grouped by where they are, and the target backpack column. */
 final class PlanTab {
     private final UiContext ctx;
+    private int backpackOffset;
+    private long confirmForeignUnlockUntil;
 
     PlanTab(UiContext ctx) {
         this.ctx = ctx;
@@ -57,10 +62,24 @@ final class PlanTab {
         int top = ctx.contentTop - ctx.scrollOf(Tab.PLAN);
         int x = ctx.leftX;
         int y = top;
+        if (ctx.store.plan != null && !ctx.store.isPlanOwnedBy(Store.activePlayerUuid())) {
+            String key = ctx.store.planOwnerUuid == null
+                    ? "gui.vhtoolforge.plan.legacy_unowned"
+                    : "gui.vhtoolforge.plan.other_account";
+            for (FormattedCharSequence l : ctx.font.split(new TranslatableComponent(key), Math.max(40, ctx.leftW - 12))) {
+                ctx.font.draw(pose, l, x + 6, y + 4, WHITE);
+                y += 10;
+            }
+            y += 6;
+        }
         List<Jewel> plan = planList();
         if (plan.isEmpty()) {
-            ctx.font.draw(pose, I18n.get("gui.vhtoolforge.plan.empty"), x + 6, y + 8, DIM);
-            ctx.contentHeight = 30;
+            y += 8;
+            for (FormattedCharSequence l : ctx.font.split(new TranslatableComponent("gui.vhtoolforge.plan.empty"), Math.max(40, ctx.leftW - 12))) {
+                ctx.font.draw(pose, l, x + 6, y, DIM);
+                y += 10;
+            }
+            ctx.contentHeight = Math.max(30, y - top + 6);
             return;
         }
         for (Map.Entry<String, List<Jewel>> e : groupByOrigin(plan).entrySet()) {
@@ -107,20 +126,55 @@ final class PlanTab {
         int perRow = Math.max(1, (leftW - 20) / 20);
         GroupTitle title = groupTitle(key);
         long done = js.stream().filter(j -> ctx.store.collected.contains(j.id)).count();
+        long uncertain = js.stream().filter(j -> ctx.store.uncertainCollected.contains(j.id)).count();
+        String cnt = key.equals("craft") || key.equals("unique") ? js.size() + " " + Text.jewels(js.size())
+                : uncertain > 0 ? I18n.get("gui.vhtoolforge.plan.in_backpack_uncertain", done, js.size(), uncertain)
+                : I18n.get("gui.vhtoolforge.plan.in_backpack", done, js.size());
+        int cntW = ctx.font.width(cnt);
+        int titleX = x + 8;
+        int availTitle = Math.max(20, leftW - 16 - cntW - 8);
+        int fullTitleW = ctx.font.width(title.title());
+        int subW = title.sub().isEmpty() ? 0 : ctx.font.width(title.sub());
+        boolean inlineSub = !title.sub().isEmpty() && fullTitleW + 6 + subW <= availTitle;
+        boolean twoLineHeader = !title.sub().isEmpty() && !inlineSub;
+
+        int headerH = twoLineHeader ? 31 : 22;
         int rows = (js.size() + perRow - 1) / perRow;
-        int gh = 22 + rows * 20 + 6;
+        int gh = headerH + rows * 20 + 6;
         fill(pose, x, y, x + leftW, y + gh, TILE);
         outline(pose, x, y, leftW, gh, CARD_EDGE);
-        ctx.font.draw(pose, title.title(), x + 8, y + 7, WHITE);
-        ctx.font.draw(pose, title.sub(), x + 14 + ctx.font.width(title.title()), y + 7, NOTE);
-        String cnt = key.equals("craft") || key.equals("unique") ? js.size() + " " + Text.jewels(js.size())
-                : I18n.get("gui.vhtoolforge.plan.in_backpack", done, js.size());
-        ctx.font.draw(pose, cnt, x + leftW - 8 - ctx.font.width(cnt), y + 7, done == js.size() && done > 0 ? GOOD : DIM);
-        int gy = y + 22;
+
+        String shownTitle = ellipsize(title.title(), availTitle);
+        ctx.font.draw(pose, shownTitle, titleX, y + 7, WHITE);
+        int cntColor = uncertain > 0 ? PART : (done == js.size() && done > 0 ? GOOD : DIM);
+        ctx.font.draw(pose, cnt, x + leftW - 8 - cntW, y + 7, cntColor);
+
+        boolean truncated = !shownTitle.equals(title.title());
+        if (inlineSub) {
+            ctx.font.draw(pose, title.sub(), titleX + ctx.font.width(shownTitle) + 6, y + 7, NOTE);
+        } else if (twoLineHeader) {
+            String shownSub = ellipsize(title.sub(), Math.max(20, leftW - 16));
+            if (!shownSub.equals(title.sub())) truncated = true;
+            ctx.font.draw(pose, shownSub, titleX, y + 17, NOTE);
+        }
+        if (truncated) {
+            List<Component> tip = new ArrayList<>();
+            tip.add(new TextComponent(title.title()).withStyle(ChatFormatting.WHITE));
+            if (!title.sub().isEmpty()) tip.add(new TextComponent(title.sub()).withStyle(ChatFormatting.GRAY));
+            ctx.hit(x, y, leftW, headerH, null, () -> tip);
+        }
+        int gy = y + headerH;
         for (int k = 0; k < js.size(); k++) {
             drawJewelSlot(pose, js.get(k), x + 8 + (k % perRow) * 20, gy + (k / perRow) * 20);
         }
         return gh;
+    }
+
+    private String ellipsize(String text, int maxW) {
+        if (ctx.font.width(text) <= maxW) return text;
+        int ellW = ctx.font.width("…");
+        if (maxW <= ellW) return "";
+        return ctx.font.plainSubstrByWidth(text, maxW - ellW) + "…";
     }
 
     private void drawJewelSlot(PoseStack pose, Jewel j, int jx, int jy) {
@@ -130,13 +184,20 @@ final class PlanTab {
         pose.pushPose();
         pose.translate(0, 0, 300);
         pose.scale(0.5f, 0.5f, 1);
-        ctx.font.drawShadow(pose, String.valueOf(j.size), (jx + 2) * 2, (jy + 1) * 2, WHITE);
+        String sizeLabel = j.size < 0 ? "+" + (-j.size) : String.valueOf(j.size);
+        ctx.font.drawShadow(pose, sizeLabel, (jx + 2) * 2, (jy + 1) * 2, j.size < 0 ? GOOD : WHITE);
         pose.popPose();
         if (ctx.store.collected.contains(j.id)) {
             fill(pose, jx + 1, jy + 1, jx + 17, jy + 17, SHADE_COLLECTED);
             pose.pushPose();
             pose.translate(0, 0, 300);
             ctx.font.drawShadow(pose, "✔", jx + 10, jy + 9, GOOD);
+            pose.popPose();
+        } else if (ctx.store.uncertainCollected.contains(j.id)) {
+            fill(pose, jx + 1, jy + 1, jx + 17, jy + 17, SHADE_COLLECTED);
+            pose.pushPose();
+            pose.translate(0, 0, 300);
+            ctx.font.drawShadow(pose, "?", jx + 11, jy + 9, PART);
             pose.popPose();
         }
         ctx.hit(jx, jy, 18, 18, null, () -> jewelTooltip(j, st));
@@ -148,11 +209,14 @@ final class PlanTab {
             tip.add(new TranslatableComponent("tooltip.vhtoolforge.jewel_craft").withStyle(ChatFormatting.GRAY));
             tip.add(new TextComponent(j.craftCost == null ? "?" : j.craftCost).withStyle(ChatFormatting.YELLOW));
         } else if (j.kind == Jewel.Kind.UNIQUE_TICKED) {
+            for (String extra : j.extras) tip.add(new TextComponent(extra).withStyle(ChatFormatting.GRAY));
             tip.add(new TranslatableComponent("tooltip.vhtoolforge.jewel_unique").withStyle(ChatFormatting.GRAY));
+            if (j.overMaxLevel) tip.add(new TranslatableComponent("tooltip.vhtoolforge.jewel_unique_over_level").withStyle(ChatFormatting.YELLOW));
         } else {
             Source src = ctx.store.source(j.sourceKey);
             if (src != null) tip.add(new TranslatableComponent("tooltip.vhtoolforge.jewel_in", src.label, src.where()).withStyle(ChatFormatting.GRAY));
             if (ctx.store.collected.contains(j.id)) tip.add(new TranslatableComponent("tooltip.vhtoolforge.jewel_in_backpack").withStyle(ChatFormatting.GREEN));
+            else if (ctx.store.uncertainCollected.contains(j.id)) tip.add(new TranslatableComponent("tooltip.vhtoolforge.jewel_uncertain").withStyle(ChatFormatting.GOLD));
         }
         return tip;
     }
@@ -162,74 +226,206 @@ final class PlanTab {
     void renderBackpackColumn(PoseStack pose, int mx, int my) {
         int x = ctx.rightX;
         int y = ctx.contentTop;
-        int h = 200;
+        int h = Math.max(72, Math.min(ctx.contentBottom - ctx.contentTop, ctx.height - ctx.contentTop - 8));
         fill(pose, x, y, x + ctx.rightW, y + h, TILE);
         outline(pose, x, y, ctx.rightW, h, CARD_EDGE);
-        ctx.font.draw(pose, I18n.get("gui.vhtoolforge.plan.backpack_title"), x + 8, y + 8, DIM);
-        int by = drawBackpackChoices(pose, x, y + 22);
-        by += 6;
-        by = drawSteps(pose, x, by);
-        by += 8;
-        drawLockButton(pose, mx, my, x, by);
-    }
 
-    /** The backpacks the player can pick, or a note that there are none; returns the y below them. */
-    private int drawBackpackChoices(PoseStack pose, int x, int startY) {
-        int rightW = ctx.rightW;
-        int by = startY;
-        List<Backpacks.Found> all = Backpacks.all();
-        Backpacks.Found chosen = Backpacks.chosen(ctx.s);
-        if (all.isEmpty()) {
-            for (FormattedCharSequence l : ctx.font.split(new TranslatableComponent("gui.vhtoolforge.plan.no_backpack"), rightW - 16)) {
-                ctx.font.draw(pose, l, x + 8, by, BAD);
-                by += 10;
+        int lockY = y + h - 24;
+        int listTop = y + 20;
+        List<FormattedCharSequence> stepLines = collectStepLines();
+        int stepsH = stepLines.size() * 10;
+        int avail = lockY - 4 - listTop;
+        int stepsY;
+        int listBottom;
+        if (avail >= 22 + 6 + stepsH) {
+            stepsY = lockY - 6 - stepsH;
+            listBottom = stepsY - 6;
+        } else {
+            listBottom = listTop + Math.max(20, avail);
+            stepsY = listBottom + 4;
+        }
+
+        int maxStepsY = lockY - 4;
+        boolean stepsHidden = stepsY + 9 > maxStepsY || (stepsY + stepLines.size() * 10 - 1 > maxStepsY);
+        int helpReserve = stepsHidden ? 14 : 0;
+        drawBackpackChoices(pose, mx, my, x, y, listTop, listBottom, helpReserve);
+        for (FormattedCharSequence l : stepLines) {
+            if (stepsY + 9 > maxStepsY) break;
+            ctx.font.draw(pose, l, x + 8, stepsY, DIM);
+            stepsY += 10;
+        }
+        if (stepsHidden) {
+            int hx = x + ctx.rightW - 17;
+            int hy = y + 6;
+            List<Backpacks.Found> all = Backpacks.all();
+            int maxVisible = Math.max(1, (listBottom - listTop) / 22);
+            if (all.size() > maxVisible) {
+                int downX = x + ctx.rightW - 20;
+                int upX = downX - 16;
+                String range = (backpackOffset + 1) + "-" + Math.min(all.size(), backpackOffset + maxVisible) + "/" + all.size();
+                hx = upX - 4 - ctx.font.width(range) - 14;
             }
-            return by;
+            fill(pose, hx, hy, hx + 11, hy + 11, ROW);
+            outline(pose, hx, hy, 11, 11, CARD_EDGE);
+            ctx.font.draw(pose, "?", hx + 3, hy + 2, DIM);
+            ctx.hit(hx, hy, 11, 11, null, () -> List.of(
+                    new TranslatableComponent("gui.vhtoolforge.plan.step_1"),
+                    new TranslatableComponent("gui.vhtoolforge.plan.step_2"),
+                    new TranslatableComponent("gui.vhtoolforge.plan.step_3"),
+                    new TranslatableComponent("gui.vhtoolforge.plan.step_4")));
         }
-        for (Backpacks.Found f : all) {
-            boolean sel = chosen != null && chosen.slot() == f.slot();
-            fill(pose, x + 6, by, x + rightW - 6, by + 20, sel ? BACKPACK_SELECTED : ROW);
-            outline(pose, x + 6, by, rightW - 12, 20, sel ? GOOD : CARD_EDGE);
-            ctx.items.renderAndDecorateFakeItem(f.stack(), x + 9, by + 2);
-            String label = I18n.get("gui.vhtoolforge.plan.backpack_label", f.stack().getHoverName().getString(), Backpacks.slotName(f.slot()));
-            ctx.font.draw(pose, ctx.font.plainSubstrByWidth(label, rightW - 40), x + 28, by + 6, sel ? WHITE : TEXT);
-            ctx.hit(x + 6, by, rightW - 12, 20, () -> {
-                Backpacks.choose(ctx.s, f);
-                ctx.changed();
-            }, () -> List.of(new TranslatableComponent("tooltip.vhtoolforge.choose_backpack")));
-            by += 22;
-        }
-        return by;
+        drawLockButton(pose, mx, my, x, lockY);
     }
 
-    private int drawSteps(PoseStack pose, int x, int startY) {
-        int by = startY;
+    private List<FormattedCharSequence> collectStepLines() {
+        List<FormattedCharSequence> lines = new ArrayList<>();
         String[] steps = {
                 "gui.vhtoolforge.plan.step_1",
                 "gui.vhtoolforge.plan.step_2",
                 "gui.vhtoolforge.plan.step_3",
                 "gui.vhtoolforge.plan.step_4"};
         for (String st : steps) {
-            for (FormattedCharSequence l : ctx.font.split(new TranslatableComponent(st), ctx.rightW - 16)) {
-                ctx.font.draw(pose, l, x + 8, by, DIM);
+            lines.addAll(ctx.font.split(new TranslatableComponent(st), Math.max(40, ctx.rightW - 16)));
+        }
+        return lines;
+    }
+
+    /** The backpacks the player can pick, paged cleanly inside [listTop, listBottom]. */
+    private void drawBackpackChoices(PoseStack pose, int mx, int my, int x, int panelY, int listTop, int listBottom, int helpReserve) {
+        int rightW = ctx.rightW;
+        int by = listTop;
+        String heading = I18n.get("gui.vhtoolforge.plan.backpack_title");
+        List<Backpacks.Found> all = Backpacks.all();
+        Backpacks.Found chosen = Backpacks.chosen(ctx.s);
+        if (all.isEmpty()) {
+            ctx.font.draw(pose, ellipsize(heading, Math.max(16, rightW - 16 - helpReserve)), x + 8, panelY + 7, DIM);
+            for (FormattedCharSequence l : ctx.font.split(new TranslatableComponent("gui.vhtoolforge.plan.no_backpack"), Math.max(40, rightW - 16))) {
+                if (by + 9 > listBottom) break;
+                ctx.font.draw(pose, l, x + 8, by, BAD);
                 by += 10;
             }
+            return;
         }
-        return by;
+        int maxVisible = Math.max(1, (listBottom - listTop) / 22);
+        int maxOffset = Math.max(0, all.size() - maxVisible);
+        backpackOffset = Math.max(0, Math.min(backpackOffset, maxOffset));
+        int pagerW = 0;
+        if (maxOffset > 0) {
+            pagerW = drawPager(pose, mx, my, x, panelY, all.size(), maxVisible, maxOffset);
+        }
+        int headingMax = Math.max(16, rightW - 16 - (pagerW > 0 ? pagerW + 4 : 0) - helpReserve);
+        ctx.font.draw(pose, ellipsize(heading, headingMax), x + 8, panelY + 7, DIM);
+        int end = Math.min(all.size(), backpackOffset + maxVisible);
+        for (int i = backpackOffset; i < end; i++) {
+            Backpacks.Found f = all.get(i);
+            boolean sel = chosen != null && chosen.slot() == f.slot();
+            fill(pose, x + 6, by, x + rightW - 6, by + 20, sel ? BACKPACK_SELECTED : ROW);
+            outline(pose, x + 6, by, rightW - 12, 20, sel ? GOOD : CARD_EDGE);
+            ctx.items.renderAndDecorateFakeItem(f.stack(), x + 9, by + 2);
+            String label = I18n.get("gui.vhtoolforge.plan.backpack_label", f.stack().getHoverName().getString(), Backpacks.slotName(f.slot()));
+            ctx.font.draw(pose, ctx.font.plainSubstrByWidth(label, Math.max(20, rightW - 40)), x + 28, by + 6, sel ? WHITE : TEXT);
+            ctx.hit(x + 6, by, rightW - 12, 20, () -> {
+                Backpacks.choose(ctx.s, f);
+                ctx.changed();
+            }, () -> List.of(
+                    new TextComponent(label).withStyle(ChatFormatting.WHITE),
+                    new TranslatableComponent("tooltip.vhtoolforge.choose_backpack").withStyle(ChatFormatting.GRAY)));
+            by += 22;
+        }
+    }
+
+    private int drawPager(PoseStack pose, int mx, int my, int x, int panelY, int total, int maxVisible, int maxOffset) {
+        int downX = x + ctx.rightW - 20;
+        int upX = downX - 16;
+        int py = panelY + 6;
+        String range = (backpackOffset + 1) + "-" + Math.min(total, backpackOffset + maxVisible) + "/" + total;
+        int rangeW = ctx.font.width(range);
+        ctx.font.draw(pose, range, upX - 4 - rangeW, panelY + 8, NOTE);
+        if (backpackOffset > 0) {
+            button(ctx.font, pose, upX, py, 14, 12, "▲", mx, my);
+            ctx.hit(upX, py, 14, 12, () -> backpackOffset = Math.max(0, backpackOffset - 1), null);
+        } else {
+            fill(pose, upX, py, upX + 14, py + 12, TILE);
+            ctx.font.draw(pose, "▲", upX + 4, py + 2, DISABLED);
+        }
+        if (backpackOffset < maxOffset) {
+            button(ctx.font, pose, downX, py, 14, 12, "▼", mx, my);
+            ctx.hit(downX, py, 14, 12, () -> backpackOffset = Math.min(maxOffset, backpackOffset + 1), null);
+        } else {
+            fill(pose, downX, py, downX + 14, py + 12, TILE);
+            ctx.font.draw(pose, "▼", downX + 4, py + 2, DISABLED);
+        }
+        return (x + ctx.rightW - 6) - (upX - 4 - rangeW);
     }
 
     private void drawLockButton(PoseStack pose, int mx, int my, int x, int by) {
-        String lockLabel = I18n.get(ctx.store.plan == null ? "gui.vhtoolforge.plan.lock" : "gui.vhtoolforge.plan.unlock");
-        button(ctx.font, pose, x + 8, by, ctx.rightW - 16, 20, lockLabel, mx, my);
-        ctx.hit(x + 8, by, ctx.rightW - 16, 20, () -> {
-            if (ctx.store.plan == null) {
-                Solver.Result result = ctx.solve.result();
-                if (result != null) ctx.store.lockPlan(result.selected);
-            } else {
+        boolean locked = ctx.store.plan != null;
+        if (locked) {
+            String unlockLabel = I18n.get("gui.vhtoolforge.plan.unlock");
+            if (ctx.store.planOwnerUuid != null && !ctx.store.isPlanOwnedBy(Store.activePlayerUuid())) {
+                boolean armed = System.currentTimeMillis() < confirmForeignUnlockUntil;
+                String shown = armed
+                        ? ellipsize(I18n.get("gui.vhtoolforge.plan.confirm_foreign_unlock"), Math.max(20, ctx.rightW - 22))
+                        : unlockLabel;
+                button(ctx.font, pose, x + 8, by, ctx.rightW - 16, 20, shown, mx, my);
+                ctx.hit(x + 8, by, ctx.rightW - 16, 20, () -> {
+                    if (System.currentTimeMillis() < confirmForeignUnlockUntil) {
+                        confirmForeignUnlockUntil = 0L;
+                        ctx.store.unlockPlan();
+                        ctx.changed();
+                    } else {
+                        confirmForeignUnlockUntil = System.currentTimeMillis() + 5000L;
+                    }
+                }, () -> List.of(
+                        new TranslatableComponent("gui.vhtoolforge.plan.other_account"),
+                        new TranslatableComponent(System.currentTimeMillis() < confirmForeignUnlockUntil
+                                ? "gui.vhtoolforge.plan.confirm_foreign_unlock"
+                                : "gui.vhtoolforge.plan.foreign_unlock_hint").withStyle(ChatFormatting.YELLOW)));
+                return;
+            }
+            confirmForeignUnlockUntil = 0L;
+            button(ctx.font, pose, x + 8, by, ctx.rightW - 16, 20, unlockLabel, mx, my);
+            ctx.hit(x + 8, by, ctx.rightW - 16, 20, () -> {
                 ctx.store.unlockPlan();
                 ctx.changed();
+            }, () -> List.of(new TranslatableComponent("tooltip.vhtoolforge.unlock_plan")));
+            return;
+        }
+        confirmForeignUnlockUntil = 0L;
+        String lockLabel = I18n.get("gui.vhtoolforge.plan.lock");
+        Solver.Result result = ctx.solve.result();
+        int refused = ctx.solve.refusedCount();
+        boolean canLock = ctx.solve.isUpToDate()
+                && ctx.solve.isPreviewValid()
+                && result != null
+                && !result.selected.isEmpty()
+                && !result.over
+                && result.missing.isEmpty()
+                && refused == 0;
+        if (!canLock) {
+            fill(pose, x + 8, by, x + ctx.rightW - 8, by + 20, EDGE);
+            fill(pose, x + 9, by + 1, x + ctx.rightW - 9, by + 19, TILE);
+            ctx.font.draw(pose, lockLabel, x + ctx.rightW / 2f - ctx.font.width(lockLabel) / 2f, by + 6, DISABLED);
+            String tipKey;
+            if (!ctx.solve.isUpToDate() || result == null) {
+                tipKey = "tooltip.vhtoolforge.lock_not_ready";
+            } else if (!ctx.solve.isPreviewValid()) {
+                tipKey = "tooltip.vhtoolforge.lock_preview_failed";
+            } else if (result.over) {
+                tipKey = "tooltip.vhtoolforge.lock_over_capacity";
+            } else if (!result.missing.isEmpty()) {
+                tipKey = "tooltip.vhtoolforge.lock_missing_flags";
+            } else if (result.selected.isEmpty()) {
+                tipKey = "tooltip.vhtoolforge.lock_empty";
+            } else {
+                tipKey = "tooltip.vhtoolforge.lock_refused";
             }
-        }, () -> List.of(new TranslatableComponent(ctx.store.plan == null
-                ? "tooltip.vhtoolforge.lock_plan" : "tooltip.vhtoolforge.unlock_plan")));
+            ctx.hit(x + 8, by, ctx.rightW - 16, 20, null,
+                    () -> List.of(new TranslatableComponent(tipKey).withStyle(ChatFormatting.YELLOW)));
+            return;
+        }
+        button(ctx.font, pose, x + 8, by, ctx.rightW - 16, 20, lockLabel, mx, my);
+        ctx.hit(x + 8, by, ctx.rightW - 16, 20, () -> ctx.store.lockPlan(result.selected),
+                () -> List.of(new TranslatableComponent("tooltip.vhtoolforge.lock_plan")));
     }
 }

@@ -62,10 +62,32 @@ final class GuiDraw {
         font.drawShadow(pose, label, x + w / 2f - font.width(label) / 2f, y + (h - 8) / 2f, WHITE);
     }
 
-    /** Section header: a label on the left and one right-aligned to {@code x + width}. */
+    /** Section header: a label on the left and one right-aligned to {@code x + width}, ellipsized to avoid overlap. */
     static void header(Font font, PoseStack pose, String left, String right, int x, int y, int width) {
-        font.draw(pose, left, x + 2, y + 2, DIM);
-        font.draw(pose, right, x + width - 2 - font.width(right), y + 2, DIM);
+        int gap = 8;
+        int avail = Math.max(20, width - 4);
+        int lw = font.width(left);
+        int rw = font.width(right);
+        if (lw + gap + rw <= avail) {
+            font.draw(pose, left, x + 2, y + 2, DIM);
+            font.draw(pose, right, x + width - 2 - rw, y + 2, DIM);
+            return;
+        }
+        int leftBudget = Math.max(20, Math.min(lw, Math.max(avail / 2, avail - rw - gap)));
+        String shownLeft = ellipsize(font, left, leftBudget);
+        font.draw(pose, shownLeft, x + 2, y + 2, DIM);
+        int rightBudget = avail - font.width(shownLeft) - gap;
+        if (rightBudget >= 16) {
+            String shownRight = ellipsize(font, right, rightBudget);
+            font.draw(pose, shownRight, x + width - 2 - font.width(shownRight), y + 2, DIM);
+        }
+    }
+
+    private static String ellipsize(Font font, String text, int maxW) {
+        if (font.width(text) <= maxW) return text;
+        int ellW = font.width("…");
+        if (maxW <= ellW) return "";
+        return font.plainSubstrByWidth(text, maxW - ellW) + "…";
     }
 
     /** An item drawn at {@code scale} times its normal size. */

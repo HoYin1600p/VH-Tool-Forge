@@ -4,6 +4,10 @@ import dev.hoyin1600p.vhtoolforge.stat.Stats;
 import iskallia.vault.item.tool.ToolMaterial;
 import net.minecraft.client.resources.language.I18n;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Locale;
+
 /** Number and text formatting and parsing for the planner screen. */
 final class Format {
     static String materialName(ToolMaterial m) {
@@ -12,15 +16,34 @@ final class Format {
 
     /** A base type id such as "PICK" as its stat name. */
     static String title(String id) {
-        return Stats.name(id.toLowerCase());
+        return Stats.name(id.toLowerCase(Locale.ROOT));
     }
 
     /** A number with at most two decimals and no trailing zeros. */
     static String trim(double v) {
         if (v == Math.rint(v)) return String.valueOf((long) v);
-        String s = String.format("%.2f", v);
+        String s = String.format(Locale.ROOT, "%.2f", v);
         while (s.endsWith("0")) s = s.substring(0, s.length() - 1);
         return s.endsWith(".") ? s.substring(0, s.length() - 1) : s;
+    }
+
+    /** Formats a number preserving up to 7 decimal places, fitting within {@code maxLen} characters. */
+    static String exactDecimal(double v, int maxLen) {
+        if (v == Math.rint(v) && Math.abs(v) < 1e15) return String.valueOf((long) v);
+        int maxScale = Math.min(7, Math.max(0, maxLen - 1));
+        String s = BigDecimal.valueOf(v).setScale(maxScale, RoundingMode.HALF_UP)
+                .stripTrailingZeros().toPlainString();
+        if (s.length() <= maxLen) return s;
+        if (s.startsWith("0.") && s.length() - 1 <= maxLen) return s.substring(1);
+        int dot = s.indexOf('.');
+        if (dot < 0 || dot >= maxLen - 1) return trim(v);
+        int scale = Math.max(0, maxLen - dot - 1);
+        String rounded = BigDecimal.valueOf(v).setScale(scale, RoundingMode.HALF_UP)
+                .stripTrailingZeros().toPlainString();
+        if (rounded.length() > maxLen && rounded.startsWith("0.") && rounded.length() - 1 <= maxLen) {
+            return rounded.substring(1);
+        }
+        return rounded;
     }
 
     /** The whole number in a text box, or null when it is empty or not a number. */
