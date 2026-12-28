@@ -81,25 +81,37 @@ final class SourcesTab {
         int leftW = ctx.leftW;
         fill(pose, x, y, x + leftW, y + 24, ROW);
         checkbox(pose, x + 6, y + 5, src.enabled);
-        ctx.hit(x + 4, y + 2, 18, 20, () -> {
-            src.enabled = !src.enabled;
-            if (src.kind == Source.Kind.AE2 || src.kind == Source.Kind.RS) {
-                if (src.enabled) {
-                    List<Jewel> srcJewels = new ArrayList<>();
-                    for (Jewel j : ctx.store.jewels) {
-                        if (j != null && src.key.equals(j.sourceKey)) srcJewels.add(j);
-                    }
-                    src.allowDuplicateNetwork = !Scanner.findMatchingNetworkKeys(src, srcJewels, ctx.store).isEmpty();
-                } else {
-                    src.allowDuplicateNetwork = false;
-                }
-            }
-            ctx.changed();
-        }, () -> List.of(new TranslatableComponent(src.needsRescan
+        ctx.hit(x + 4, y + 2, 18, 20, () -> toggleSource(src), () -> List.of(new TranslatableComponent(src.needsRescan
                 ? "tooltip.vhtoolforge.source_needs_rescan"
                 : (src.enabled ? "tooltip.vhtoolforge.source_included" : "tooltip.vhtoolforge.source_excluded"))));
 
         int bx = x + leftW - 60;
+        drawSourceMeta(pose, src, x, y, count, bx);
+        button(ctx.font, pose, bx, y + 3, 52, 18, I18n.get("gui.vhtoolforge.sources.forget"), mx, my);
+        ctx.hit(bx, y + 3, 52, 18, () -> {
+            ctx.store.forgetSource(src.key);
+            ctx.changed();
+        }, () -> List.of(new TranslatableComponent("tooltip.vhtoolforge.source_forget")));
+    }
+
+    private void toggleSource(Source src) {
+        src.enabled = !src.enabled;
+        if (src.kind == Source.Kind.AE2 || src.kind == Source.Kind.RS) {
+            if (src.enabled) {
+                List<Jewel> srcJewels = new ArrayList<>();
+                for (Jewel j : ctx.store.jewels) {
+                    if (j != null && src.key.equals(j.sourceKey)) srcJewels.add(j);
+                }
+                src.allowDuplicateNetwork = !Scanner.findMatchingNetworkKeys(src, srcJewels, ctx.store).isEmpty();
+            } else {
+                src.allowDuplicateNetwork = false;
+            }
+        }
+        ctx.changed();
+    }
+
+    private void drawSourceMeta(PoseStack pose, Source src, int x, int y, int count, int bx) {
+        int leftW = ctx.leftW;
         String countTxt = count + " " + Text.jewels(count);
         String scannedTxt = I18n.get("gui.vhtoolforge.sources.scanned", ago(src.scannedAt));
         int scannedW = ctx.font.width(scannedTxt);
@@ -109,17 +121,17 @@ final class SourcesTab {
         int whereX = x + Math.min(200, Math.max(120, leftW / 3));
         int labelMax = Math.max(40, whereX - (x + 28) - 8);
         String rawLabel = src.label != null ? src.label : src.kindName();
-        String shownLabel = ctx.font.plainSubstrByWidth(rawLabel, labelMax);
+        String shownLabel = GuiDraw.ellipsize(ctx.font, rawLabel, labelMax);
         ctx.font.draw(pose, shownLabel, x + 28, y + 4, src.needsRescan ? PART : WHITE);
         String sub = src.needsRescan
                 ? src.kindName() + " · " + I18n.get("gui.vhtoolforge.sources.needs_rescan")
                 : src.kindName();
-        ctx.font.draw(pose, ctx.font.plainSubstrByWidth(sub, labelMax), x + 28, y + 14, src.needsRescan ? PART : NOTE);
+        ctx.font.draw(pose, GuiDraw.ellipsize(ctx.font, sub, labelMax), x + 28, y + 14, src.needsRescan ? PART : NOTE);
 
         int whereMax = countX - whereX - 8;
         if (whereMax >= 30) {
             String where = src.where() + "  " + shortDim(src.dimension);
-            ctx.font.draw(pose, ctx.font.plainSubstrByWidth(where, whereMax), whereX, y + 8, DIM);
+            ctx.font.draw(pose, GuiDraw.ellipsize(ctx.font, where, whereMax), whereX, y + 8, DIM);
         } else {
             countX = bx - 10 - countW;
             scannedX = -1;
@@ -130,10 +142,5 @@ final class SourcesTab {
         if (scannedX > countX + countW) {
             ctx.font.draw(pose, scannedTxt, scannedX, y + 8, DIM);
         }
-        button(ctx.font, pose, bx, y + 3, 52, 18, I18n.get("gui.vhtoolforge.sources.forget"), mx, my);
-        ctx.hit(bx, y + 3, 52, 18, () -> {
-            ctx.store.forgetSource(src.key);
-            ctx.changed();
-        }, () -> List.of(new TranslatableComponent("tooltip.vhtoolforge.source_forget")));
     }
 }

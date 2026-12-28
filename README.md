@@ -59,10 +59,10 @@ The mod jar is written to `build/libs/`. Nothing needs to be downloaded by hand:
 
 `./gradlew build` also runs the checks:
 
-- the unit tests (`CollectorTest`, `StoreTest`, `PackConfigTest`, `PlannerTest`, `SolverTest`, `StatIdsTest`, `ScannerTest`);
+- the unit tests (`CollectorTest`, `StoreTest`, `PackConfigTest`, `PlannerTest`, `SolverTest`, `StatIdsTest`, `ScannerTest`, `FormatTest`, `HitAreaTest`, `StorageButtonLayoutTest`);
 - `compileAgainstVaultHunters3`, which compiles the mod a second time against the newest regular (non-Remastered) Vault Hunters 3rd Edition file. The main build uses the Remastered line.
 
-To build against a jar that is not on CurseForge, such as a newer pack build, pass its path. This replaces only that dependency: `-Pvault_jar=path/to/the_vault-….jar`. The same works with `-Pae2_jar`, `-Prs_jar` and `-Pjei_jar`.
+To build against a jar that is not on CurseForge, such as a newer pack build, pass its path. This replaces only that dependency: `-Pvault_jar=path/to/the_vault-….jar` (and `-Pvault3_jar` for the Vault Hunters 3rd Edition check). The same works with `-Pae2_jar`, `-Prs_jar` and `-Pjei_jar`.
 
 ## License
 

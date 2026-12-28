@@ -33,7 +33,8 @@ final class StorageButtonLayout {
         if (preferred != null) return preferred;
 
         addFallbackCandidates(acs, b, width, columnHeight, above, candidates);
-        Rect2i panelRect = new Rect2i(b.panelLeft(), b.top(), b.panelRight() - b.panelLeft(), b.panelBottom() - b.top());
+        Rect2i panelRect = new Rect2i(
+                b.panelLeft(), b.top(), b.panelRight() - b.panelLeft(), b.panelBottom() - b.top());
         return pickBestCandidate(acs, listeners, b.left(), b.top(), candidates, panelRect);
     }
 

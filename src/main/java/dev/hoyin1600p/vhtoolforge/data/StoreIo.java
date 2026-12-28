@@ -20,6 +20,10 @@ import java.util.function.Predicate;
 final class StoreIo {
     record LoadSource(Path path, boolean usingLegacy, Store blocked) {}
 
+    record SpLoadRequest(Path f, Path savesDir, String levelName, String folder, String key,
+                         Path candidateLegacy, Predicate<Jewel> reparsed,
+                         Function<Path, String> levelNameReader) {}
+
     private StoreIo() {}
 
     static Store loadMultiplayer(Path f, Path legacyPlain, String key, Predicate<Jewel> reparsed) {
@@ -33,33 +37,30 @@ final class StoreIo {
         return loadFrom(f, legacy, key, reparsed, false);
     }
 
-    static Store loadFromCachedResolution(Store.SpResolution res, Path f, Path savesDir, String levelName,
-                                          String folder, String key, Path candidateLegacy,
-                                          Predicate<Jewel> reparsed, Function<Path, String> levelNameReader) {
+    static Store loadFromCachedResolution(Store.SpResolution res, SpLoadRequest req) {
         if (!res.plainChecked()) {
-            return loadSingleplayer(f, savesDir, levelName, folder, key, candidateLegacy, reparsed, levelNameReader);
+            return loadSingleplayer(req);
         }
         int ver = res.plainVer();
-        if (ver >= 2 || ver < 0) return loadFrom(f, null, key, reparsed, false);
-        if (res.ambiguousLegacy()) return loadFrom(f, null, key, reparsed, true);
-        return loadFrom(f, candidateLegacy, key, reparsed, false);
+        if (ver >= 2 || ver < 0) return loadFrom(req.f(), null, req.key(), req.reparsed(), false);
+        if (res.ambiguousLegacy()) return loadFrom(req.f(), null, req.key(), req.reparsed(), true);
+        return loadFrom(req.f(), req.candidateLegacy(), req.key(), req.reparsed(), false);
     }
 
-    static Store loadSingleplayer(Path f, Path savesDir, String levelName, String folder, String key,
-                                  Path candidateLegacy, Predicate<Jewel> reparsed,
-                                  Function<Path, String> levelNameReader) {
-        Store.FilePresence fP = WorldKeyResolver.probeFile(f);
+    static Store loadSingleplayer(SpLoadRequest req) {
+        Store.FilePresence fP = WorldKeyResolver.probeFile(req.f());
         if (fP == Store.FilePresence.UNREADABLE) {
-            return Store.writeProtected(key, "Unreadable store file: " + f);
+            return Store.writeProtected(req.key(), "Unreadable store file: " + req.f());
         }
         if (fP == Store.FilePresence.PRESENT) {
-            int ver = WorldKeyResolver.readSchemaVersion(f);
-            if (ver >= 2 || ver < 0) return loadFrom(f, null, key, reparsed, false);
+            int ver = WorldKeyResolver.readSchemaVersion(req.f());
+            if (ver >= 2 || ver < 0) return loadFrom(req.f(), null, req.key(), req.reparsed(), false);
         }
-        boolean ambiguous = folder != null && savesDir != null
-                && WorldKeyResolver.isAmbiguousLegacy(savesDir, levelName, folder, levelNameReader);
-        Path legacy = ambiguous ? null : candidateLegacy;
-        return loadFrom(f, legacy, key, reparsed, ambiguous);
+        boolean ambiguous = req.folder() != null && req.savesDir() != null
+                && WorldKeyResolver.isAmbiguousLegacy(
+                        req.savesDir(), req.levelName(), req.folder(), req.levelNameReader());
+        Path legacy = ambiguous ? null : req.candidateLegacy();
+        return loadFrom(req.f(), legacy, req.key(), req.reparsed(), ambiguous);
     }
 
     static Store loadFrom(Path f, Path legacy, String key, Predicate<Jewel> reparsed, boolean ambiguousLegacy) {
@@ -192,7 +193,8 @@ final class StoreIo {
         if (Files.isRegularFile(f)) {
             try {
                 Files.copy(f, f.resolveSibling(f.getFileName() + ".bak"), StandardCopyOption.REPLACE_EXISTING);
-            } catch (IOException ignored) {
+            } catch (IOException e) {
+                VHToolForge.LOG.debug("Could not back up {} before save", f, e);
             }
         }
         try {

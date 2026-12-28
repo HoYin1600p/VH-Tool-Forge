@@ -42,7 +42,10 @@ public final class Solver {
             StatIds.WOODEN_AFFINITY, StatIds.ORNATE_AFFINITY, StatIds.GILDED_AFFINITY, StatIds.LIVING_AFFINITY);
     static final Set<String> CHEST_AFFINITIES = Set.copyOf(CHEST_LIST);
 
-    /** A number target: the wanted total, the tool's base value, the priority weight and an optional cap on what jewels may add. */
+    /**
+     * A number target: the wanted total, the tool's base value, the priority weight,
+     * and an optional cap on what jewels may add.
+     */
     public record NumGoal(String stat, double target, double base, double weight, double jewelCap) {}
 
     /** Everything the solver needs for one tool: capacity, goals, flags and the jewels to pick from. */

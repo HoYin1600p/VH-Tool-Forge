@@ -11,7 +11,9 @@ public final class Stats {
     public enum Format { DEC1, DEC2, INT, PERCENT }
 
     /** A stat whose values add up across jewels. */
-    public record Num(String id, String name, int color, Format format, double base, boolean hammerOnly, double jewelCap) {
+    public record Num(
+            String id, String name, int color, Format format,
+            double base, boolean hammerOnly, double jewelCap) {
         /** The value as text, with a leading + for non-negative values when {@code sign} is set. */
         public String format(double value, boolean sign) {
             String prefix = sign && value >= 0 ? "+" : "";

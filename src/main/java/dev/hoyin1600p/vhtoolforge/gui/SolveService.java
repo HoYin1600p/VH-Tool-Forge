@@ -150,7 +150,7 @@ final class SolveService {
         refusedCount = 0;
         previewValid = false;
         previewError = null;
-        errorMessage = SolveRunner.describeError(err);
+        errorMessage = SolveRunner.unwrapFailure(err);
         enteredTool = ItemStack.EMPTY;
         builtTool = ItemStack.EMPTY;
     }
@@ -173,7 +173,7 @@ final class SolveService {
         } catch (Exception | LinkageError e) {
             VHToolForge.LOG.error("Tool preview failed", e);
             previewValid = false;
-            previewError = SolveRunner.describeError(e);
+            previewError = SolveRunner.unwrapFailure(e);
             enteredTool = ItemStack.EMPTY;
             builtTool = ItemStack.EMPTY;
         }

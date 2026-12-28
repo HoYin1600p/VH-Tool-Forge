@@ -140,33 +140,33 @@ public final class CollectEngine {
     public static final int MAX_PHASE_ATTEMPTS = 10;
     public static final int CONFIRM_TICKS = 4;
 
-    private final Host host;
+    final Host host;
     private final Deque<Jewel> queue = new ArrayDeque<>();
-    private final List<Jewel> depositing = new ArrayList<>();
+    final List<Jewel> depositing = new ArrayList<>();
     private final CommitState commitState = new CommitState();
 
-    private boolean running;
-    private Jewel current;
-    private Phase phase;
-    private int timer;
-    private int phaseAttempts;
-    private boolean clickInFlight;
+    boolean running;
+    Jewel current;
+    Phase phase;
+    int timer;
+    int phaseAttempts;
+    boolean clickInFlight;
     private int emptyConfirmTicks;
 
-    private int pulledSlot = -1;
-    private int tempSlot = -1;
-    private String tempSlotLabel;
-    private int tempParkedCount;
+    int pulledSlot = -1;
+    int tempSlot = -1;
+    String tempSlotLabel;
+    int tempParkedCount;
 
     private String expectedFingerprint;
     private String expectedExactKey;
     private String dispatchedExactKey;
-    private int expectedCount;
-    private int targetDropCount;
+    int expectedCount;
+    int targetDropCount;
     private int depositBpSlot = -1;
     private int depositStartCount;
     private boolean swapRestoreAttempted;
-    private boolean stopNoSpaceAfterPutBack;
+    boolean stopNoSpaceAfterPutBack;
 
     private int restoreBpSlot = -1;
     private int restoreExpectedCount;
@@ -175,7 +175,7 @@ public final class CollectEngine {
 
     private int moved;
     private int missing;
-    private int returned;
+    int returned;
     private int uncertainDepositCount;
     private int lastUncertainDepositCount;
 
@@ -210,12 +210,7 @@ public final class CollectEngine {
 
     /** Human-readable label of the inventory slot holding parked jewels, or null if none are parked. */
     public String parkedSlotLabel() {
-        if (tempSlot < 0) return null;
-        boolean parked = tempParkedCount > 0
-                || (phase == Phase.SPLIT_DROP && clickInFlight)
-                || phase == Phase.SPLIT_RETURN
-                || (phase == Phase.SPLIT_PICKUP && host.isCursorEmpty());
-        return parked ? tempSlotLabel : null;
+        return SplitReturnOps.parkedSlotLabel(this);
     }
 
     public void start(List<Jewel> items) {
@@ -309,11 +304,11 @@ public final class CollectEngine {
         switch (phase) {
             case PULL -> pull();
             case WAIT_CURSOR -> waitCursor();
-            case RETURN_EXCESS -> returnExcess();
-            case SPLIT_DROP -> splitDrop();
-            case SPLIT_RETURN -> splitReturn();
-            case SPLIT_PICKUP -> splitPickup();
-            case PUT_BACK -> putBack();
+            case RETURN_EXCESS -> SplitReturnOps.returnExcess(this);
+            case SPLIT_DROP -> SplitReturnOps.splitDrop(this);
+            case SPLIT_RETURN -> SplitReturnOps.splitReturn(this);
+            case SPLIT_PICKUP -> SplitReturnOps.splitPickup(this);
+            case PUT_BACK -> SplitReturnOps.putBack(this);
             case DEPOSIT -> deposit();
             case WAIT_EMPTY -> waitEmpty();
             case RESTORE_VERIFY -> restoreVerify();
@@ -322,7 +317,7 @@ public final class CollectEngine {
         }
     }
 
-    private void enter(Phase next, int ticks) {
+    void enter(Phase next, int ticks) {
         phase = next;
         timer = ticks;
         phaseAttempts = 0;
@@ -361,12 +356,12 @@ public final class CollectEngine {
         }
     }
 
-    private void skipMissing() {
+    void skipMissing() {
         missing++;
         next();
     }
 
-    private void stop(StopReason reason) {
+    void stop(StopReason reason) {
         String parked = parkedSlotLabel();
         int totalMoved = moved;
         int totalMissing = missing;
@@ -555,199 +550,7 @@ public final class CollectEngine {
         expectedFingerprint = fp;
         expectedExactKey = exact;
         expectedCount = count;
-
-        int want = depositing.size();
-        if (count <= want) {
-            enter(Phase.DEPOSIT, GAP);
-            return;
-        }
-        if (!host.hasSafeSpaceFor(current)) {
-            abortNoSafeSpaceHoldingJewel();
-            return;
-        }
-        int excess = count - want;
-        if (excess > want + 2 && host.hasTwoEmptyMainSlots()) {
-            tempSlot = host.findTempSlot(want, pulledSlot, host.backpackSlot());
-            if (tempSlot >= 0) {
-                tempSlotLabel = host.slotLabel(tempSlot);
-                targetDropCount = excess;
-                tempParkedCount = 0;
-                enter(Phase.SPLIT_DROP, GAP);
-                return;
-            }
-        }
-        targetDropCount = want;
-        enter(Phase.RETURN_EXCESS, GAP);
-    }
-
-    private void returnExcess() {
-        if (!validateDropStepCursor()) {
-            stop(StopReason.CURSOR_TAMPERED);
-            return;
-        }
-        if (expectedCount <= targetDropCount) {
-            enter(Phase.DEPOSIT, GAP);
-            return;
-        }
-        if (phaseAttempts >= MAX_PHASE_ATTEMPTS) {
-            stop(StopReason.PHASE_STALLED);
-            return;
-        }
-        if (!canPlaceCursorInSlot(pulledSlot)) {
-            stop(StopReason.SLOT_REJECTED);
-            return;
-        }
-        host.rightClick(pulledSlot);
-        if (!running) return;
-        clickInFlight = true;
-        timer = GAP;
-    }
-
-    private void splitDrop() {
-        int prevCount = expectedCount;
-        if (!validateDropStepCursor()) {
-            stop(StopReason.CURSOR_TAMPERED);
-            return;
-        }
-        if (expectedCount < prevCount) {
-            tempParkedCount += (prevCount - expectedCount);
-        }
-        if (expectedCount <= targetDropCount) {
-            enter(Phase.SPLIT_RETURN, GAP);
-            return;
-        }
-        if (phaseAttempts >= MAX_PHASE_ATTEMPTS) {
-            stop(StopReason.PHASE_STALLED);
-            return;
-        }
-        if (!canPlaceCursorInSlot(tempSlot)) {
-            stop(StopReason.SLOT_REJECTED);
-            return;
-        }
-        host.rightClick(tempSlot);
-        if (!running) return;
-        clickInFlight = true;
-        timer = GAP;
-    }
-
-    private void splitReturn() {
-        if (host.isCursorEmpty()) {
-            if (!clickInFlight) {
-                stop(StopReason.CURSOR_TAMPERED);
-                return;
-            }
-            expectedCount = 0;
-            enter(Phase.SPLIT_PICKUP, GAP);
-            return;
-        }
-        if (!matchesExpectedCursor()) {
-            stop(StopReason.CURSOR_TAMPERED);
-            return;
-        }
-        int count = host.cursorCount();
-        if (!clickInFlight) {
-            if (count != expectedCount) {
-                stop(StopReason.CURSOR_TAMPERED);
-                return;
-            }
-        } else if (count < expectedCount) {
-            expectedCount = count;
-            phaseAttempts = 0;
-            clickInFlight = false;
-        } else if (count == expectedCount) {
-            phaseAttempts++;
-            clickInFlight = false;
-        } else {
-            stop(StopReason.CURSOR_TAMPERED);
-            return;
-        }
-
-        if (phaseAttempts >= MAX_PHASE_ATTEMPTS) {
-            stop(StopReason.PHASE_STALLED);
-            return;
-        }
-        if (!canPlaceCursorInSlot(pulledSlot)) {
-            stop(StopReason.SLOT_REJECTED);
-            return;
-        }
-        host.leftClick(pulledSlot);
-        if (!running) return;
-        clickInFlight = true;
-        timer = GAP;
-    }
-
-    private void splitPickup() {
-        if (!host.isCursorEmpty()) {
-            if (!clickInFlight || !matchesExpectedCursor() || host.cursorCount() != depositing.size()) {
-                stop(StopReason.CURSOR_TAMPERED);
-                return;
-            }
-            expectedCount = host.cursorCount();
-            tempSlot = -1;
-            tempSlotLabel = null;
-            tempParkedCount = 0;
-            enter(Phase.DEPOSIT, GAP);
-            return;
-        }
-        if (clickInFlight) {
-            phaseAttempts++;
-            clickInFlight = false;
-        }
-        if (phaseAttempts >= MAX_PHASE_ATTEMPTS) {
-            stop(StopReason.PHASE_STALLED);
-            return;
-        }
-        if (!host.isValidSlot(tempSlot)
-                || host.isSlotEmpty(tempSlot)
-                || !slotMatchesExpected(tempSlot)
-                || host.slotCount(tempSlot) != depositing.size()) {
-            stop(StopReason.SLOT_REJECTED);
-            return;
-        }
-        host.leftClick(tempSlot);
-        if (!running) return;
-        clickInFlight = true;
-        timer = GAP;
-    }
-
-    private void putBack() {
-        if (host.isCursorEmpty()) {
-            if (stopNoSpaceAfterPutBack) {
-                stop(StopReason.NO_SAFE_SPACE);
-                return;
-            }
-            returned++;
-            skipMissing();
-        } else if (--timer <= 0) {
-            if (stopNoSpaceAfterPutBack) {
-                host.onWarn("Timed out returning " + host.cursorCount()
-                        + " jewel(s) to storage after running out of safe inventory space");
-                stop(StopReason.NO_SAFE_SPACE);
-                return;
-            }
-            stop(StopReason.PUT_BACK_FAILED);
-        }
-    }
-
-    private void abortNoSafeSpaceHoldingJewel() {
-        if (!host.isCursorEmpty() && host.isCursorJewel()) {
-            if (pulledSlot < 0) {
-                if (host.putBackToNetwork()) {
-                    stopNoSpaceAfterPutBack = true;
-                    enter(Phase.PUT_BACK, TIMEOUT);
-                    return;
-                }
-            } else if (canPlaceCursorInSlot(pulledSlot) && host.canReturnCursorFully(pulledSlot)) {
-                host.leftClick(pulledSlot);
-                if (!running) return;
-                stopNoSpaceAfterPutBack = true;
-                enter(Phase.PUT_BACK, TIMEOUT);
-                return;
-            }
-            host.onWarn("Stopped for no safe inventory space with " + host.cursorCount()
-                    + " jewel(s) still on cursor (return not confirmed)");
-        }
-        stop(StopReason.NO_SAFE_SPACE);
+        SplitReturnOps.prepareSplitOrReturn(this, count, depositing.size());
     }
 
     private void deposit() {
@@ -756,7 +559,7 @@ public final class CollectEngine {
             return;
         }
         if (!host.hasSafeSpaceFor(current)) {
-            abortNoSafeSpaceHoldingJewel();
+            SplitReturnOps.abortNoSafeSpaceHoldingJewel(this);
             return;
         }
         if (host.isSameBackpack()) {
@@ -852,41 +655,15 @@ public final class CollectEngine {
                 && host.slotCount(depositBpSlot) == depositStartCount;
     }
 
-    private boolean validateDropStepCursor() {
-        if (host.isCursorEmpty() || !matchesExpectedCursor()) return false;
-        int count = host.cursorCount();
-        if (!clickInFlight) {
-            return count == expectedCount;
-        }
-        clickInFlight = false;
-        if (count == expectedCount - 1) {
-            expectedCount = count;
-            phaseAttempts = 0;
-            return true;
-        }
-        if (count == expectedCount) {
-            phaseAttempts++;
-            return true;
-        }
-        return false;
-    }
-
-    private boolean matchesExpectedCursor() {
+    boolean matchesExpectedCursor() {
         if (expectedFingerprint == null || !host.isCursorJewel()) return false;
         if (!expectedFingerprint.equals(host.cursorFingerprint())) return false;
         return expectedExactKey == null || expectedExactKey.equals(host.cursorExactKey());
     }
 
-    private boolean slotMatchesExpected(int slot) {
+    boolean slotMatchesExpected(int slot) {
         if (expectedFingerprint == null || !host.slotMatchesJewel(slot, expectedFingerprint)) return false;
         return expectedExactKey == null || host.slotMatchesExactKey(slot, expectedExactKey);
-    }
-
-    private boolean canPlaceCursorInSlot(int slot) {
-        if (!host.isValidSlot(slot) || !host.canSlotPlaceCursor(slot)) return false;
-        if (host.isSlotEmpty(slot)) return host.slotMaxStackForCursor(slot) >= 1;
-        return slotMatchesExpected(slot)
-                && host.slotCount(slot) < host.slotMaxStackForCursor(slot);
     }
 
     private void commitDeposited(int count, boolean trackForLateBounce) {

@@ -104,14 +104,16 @@ final class MenuAccess {
             try {
                 Object res = SC_STORAGE_SLOT_COUNT.invoke(menu);
                 if (res instanceof Integer count && s.index >= count) return false;
-            } catch (Exception | LinkageError ignored) {
+            } catch (Exception | LinkageError e) {
+                VHToolForge.LOG.debug("Sophisticated storage slot count query failed", e);
             }
         }
         if (SC_SLOT_UPGRADE_CONTAINER != null) {
             try {
                 Object res = SC_SLOT_UPGRADE_CONTAINER.invoke(menu, s);
                 if (res instanceof Optional<?> opt && opt.isPresent()) return false;
-            } catch (Exception | LinkageError ignored) {
+            } catch (Exception | LinkageError e) {
+                VHToolForge.LOG.debug("Sophisticated upgrade slot check failed", e);
             }
         }
         return true;
@@ -148,7 +150,8 @@ final class MenuAccess {
             if (res instanceof Optional<?> opt && opt.isPresent() && opt.get() instanceof BlockPos pos) {
                 return pos;
             }
-        } catch (Exception | LinkageError ignored) {
+        } catch (Exception | LinkageError e) {
+            VHToolForge.LOG.debug("Sophisticated block position lookup failed", e);
         }
         return null;
     }
@@ -157,7 +160,8 @@ final class MenuAccess {
         if (!isSophisticatedMenu(menu) || SC_IS_FIRST_LEVEL == null) return false;
         try {
             return Boolean.TRUE.equals(SC_IS_FIRST_LEVEL.invoke(menu));
-        } catch (Exception | LinkageError ignored) {
+        } catch (Exception | LinkageError e) {
+            VHToolForge.LOG.debug("Sophisticated first-level storage check failed", e);
             return false;
         }
     }
@@ -171,7 +175,8 @@ final class MenuAccess {
             if (res instanceof Optional<?> opt && opt.isPresent() && opt.get() instanceof UUID uuid) {
                 return uuid.toString();
             }
-        } catch (Exception | LinkageError ignored) {
+        } catch (Exception | LinkageError e) {
+            VHToolForge.LOG.debug("Sophisticated contents UUID lookup failed", e);
         }
         return null;
     }

@@ -35,5 +35,14 @@ public final class SolveRunner {
         return msg != null && !msg.isBlank() ? msg : cause.getClass().getSimpleName();
     }
 
+    /**
+     * Restores the interrupt flag when {@code e} is an {@link InterruptedException} and returns a
+     * concise user-facing error message, unwrapping {@link ExecutionException}.
+     */
+    public static String unwrapFailure(Throwable e) {
+        if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+        return describeError(e);
+    }
+
     private SolveRunner() {}
 }

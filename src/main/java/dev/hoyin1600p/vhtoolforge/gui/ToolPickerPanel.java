@@ -11,11 +11,11 @@ import iskallia.vault.item.tool.ToolType;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.resources.language.I18n;
-import net.minecraft.core.Registry;
 import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.List;
 
@@ -236,7 +236,7 @@ final class ToolPickerPanel {
 
     private static ItemStack materialIcon(ToolMaterial m) {
         ResourceLocation rl = ResourceLocation.tryParse("the_vault:" + m.getId());
-        var item = rl == null ? Items.AIR : Registry.ITEM.get(rl);
-        return new ItemStack(item == Items.AIR ? Items.IRON_INGOT : item);
+        var item = rl == null ? Items.AIR : ForgeRegistries.ITEMS.getValue(rl);
+        return new ItemStack(item == null || item == Items.AIR ? Items.IRON_INGOT : item);
     }
 }

@@ -213,7 +213,8 @@ final class StoreMigration {
     private static String localizedEnderChestName() {
         try {
             return Blocks.ENDER_CHEST.getName().getString();
-        } catch (Throwable ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
+            // Minecraft block registry may be absent in headless JUnit tests.
             return null;
         }
     }

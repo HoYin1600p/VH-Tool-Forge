@@ -41,6 +41,13 @@ final class FlagCoverSolver {
 
     private record FlagCand(Jewel jewel, int mask, int size, int isCraft, double secondary) {}
 
+    private record FlagQuery(Solver.Input in, List<Jewel> forced, Solver.Totals forcedTotals,
+                             Map<String, Integer> bitOf, int looterBit, int chestMask,
+                             int reqMask, int forcedUsed, int maxSize, int maxCrafts) {}
+
+    private record CandidateCtx(FlagQuery query, List<FlagCand> raw, Map<String, FlagCand> bestNonNeg,
+                                boolean includeSecondaryProfile) {}
+
     private static final class FlagSearchState {
         final Solver.Input in;
         final List<Jewel> forced;
@@ -184,7 +191,8 @@ final class FlagCoverSolver {
                 (double) craft.size() / covered, craft.size() <= remaining, 1, 0.0);
     }
 
-    private static void pruneRedundantLocked(Solver.Input in, List<Jewel> locked, int forcedCount, List<String> missing) {
+    private static void pruneRedundantLocked(Solver.Input in, List<Jewel> locked,
+                                             int forcedCount, List<String> missing) {
         Set<String> coveredRequired = new LinkedHashSet<>(in.requiredFlags);
         coveredRequired.removeAll(missing);
         for (int i = locked.size() - 1; i >= forcedCount; i--) {
@@ -336,16 +344,15 @@ final class FlagCoverSolver {
         Map<String, Integer> bitOf = new HashMap<>();
         int[] masks = assignFlagBits(uncovered, forcedTotals.flags, bitOf);
         if (masks == null) return null;
-        int reqMask = masks[0], looterBit = masks[1], chestMask = masks[2];
-
-        FlagSearchState st = runFlagSearch(
-                in, forced, forcedTotals, bitOf, looterBit, chestMask, reqMask, forcedUsed, maxSize, maxCrafts, true);
+        FlagQuery query = new FlagQuery(
+                in, forced, forcedTotals, bitOf, masks[1], masks[2],
+                masks[0], forcedUsed, maxSize, maxCrafts);
+        FlagSearchState st = runFlagSearch(query, true);
         if (st == null) return null;
         if (st.nodes > st.maxNodes && st.bestJewels == null) {
             // Retry with plain (mask, isCraft, uniqueKey) dedup so expanded secondary profiles
             // never push a solvable cover past MAX_REQUIRED_FLAG_NODES.
-            FlagSearchState retry = runFlagSearch(
-                    in, forced, forcedTotals, bitOf, looterBit, chestMask, reqMask, forcedUsed, maxSize, maxCrafts, false);
+            FlagSearchState retry = runFlagSearch(query, false);
             if (retry != null) st = retry;
         }
         if (st.bestJewels == null || st.bestSize > maxSize || st.bestCrafts > maxCrafts) return null;
@@ -382,57 +389,50 @@ final class FlagCoverSolver {
         return new int[]{reqMask, looterBit, chestMask};
     }
 
-    private static FlagSearchState runFlagSearch(Solver.Input in, List<Jewel> forced, Solver.Totals forcedTotals,
-                                                 Map<String, Integer> bitOf, int looterBit, int chestMask,
-                                                 int reqMask, int forcedUsed, int maxSize, int maxCrafts,
-                                                 boolean includeSecondaryProfile) {
-        List<FlagCand> raw = buildFlagCandidates(
-                in, forced, forcedTotals, bitOf, looterBit, chestMask, reqMask, includeSecondaryProfile);
+    private static FlagSearchState runFlagSearch(FlagQuery q, boolean includeSecondaryProfile) {
+        List<FlagCand> raw = buildFlagCandidates(q, includeSecondaryProfile);
         int minNegSum = 0;
         for (FlagCand fc : raw) if (fc.size < 0) minNegSum += fc.size;
-        if (forcedUsed + minNegSum > maxSize) return null;
+        if (q.forcedUsed + minNegSum > q.maxSize) return null;
         FlagSearchState st = new FlagSearchState(
-                in, forced, raw, reqMask, looterBit, chestMask, maxSize, maxCrafts, MAX_REQUIRED_FLAG_NODES);
-        searchRequiredFlags(st, 0, forcedUsed, 0, minNegSum);
+                q.in, q.forced, raw, q.reqMask, q.looterBit, q.chestMask,
+                q.maxSize, q.maxCrafts, MAX_REQUIRED_FLAG_NODES);
+        searchRequiredFlags(st, 0, q.forcedUsed, 0, minNegSum);
         return st;
     }
 
-    private static List<FlagCand> buildFlagCandidates(Solver.Input in, List<Jewel> forced, Solver.Totals forcedTotals,
-                                                      Map<String, Integer> bitOf, int looterBit, int chestMask,
-                                                      int reqMask, boolean includeSecondaryProfile) {
+    private static List<FlagCand> buildFlagCandidates(FlagQuery q, boolean includeSecondaryProfile) {
         List<FlagCand> raw = new ArrayList<>();
         Map<String, FlagCand> bestNonNeg = new HashMap<>();
-        for (Jewel j : in.pool) {
-            if (forced.contains(j) || Solver.clashesUnique(forced, j)) continue;
-            addFlagCandidate(raw, bestNonNeg, in, forcedTotals, j, 0, bitOf, looterBit, chestMask, includeSecondaryProfile);
+        CandidateCtx ctx = new CandidateCtx(q, raw, bestNonNeg, includeSecondaryProfile);
+        for (Jewel j : q.in.pool) {
+            if (q.forced.contains(j) || Solver.clashesUnique(q.forced, j)) continue;
+            addFlagCandidate(ctx, j, 0);
         }
-        for (Map.Entry<String, Craft> e : in.crafts.entrySet()) {
-            Jewel cj = Solver.craftPlaceholder(e.getKey(), e.getValue());
-            addFlagCandidate(raw, bestNonNeg, in, forcedTotals, cj, 1, bitOf, looterBit, chestMask, includeSecondaryProfile);
+        for (Map.Entry<String, Craft> e : q.in.crafts.entrySet()) {
+            addFlagCandidate(ctx, Solver.craftPlaceholder(e.getKey(), e.getValue()), 1);
         }
         raw.addAll(bestNonNeg.values());
-        raw.sort((a, b) -> compareFlagCandidates(a, b, reqMask));
+        raw.sort((a, b) -> compareFlagCandidates(a, b, q.reqMask));
         return raw;
     }
 
-    private static void addFlagCandidate(List<FlagCand> raw, Map<String, FlagCand> bestNonNeg, Solver.Input in,
-                                         Solver.Totals forcedTotals, Jewel j, int isCraft,
-                                         Map<String, Integer> bitOf, int looterBit, int chestMask,
-                                         boolean includeSecondaryProfile) {
-        int mask = flagCandMask(j, bitOf, looterBit, chestMask);
+    private static void addFlagCandidate(CandidateCtx ctx, Jewel j, int isCraft) {
+        FlagQuery q = ctx.query;
+        int mask = flagCandMask(j, q.bitOf, q.looterBit, q.chestMask);
         if (mask == 0) return;
-        FlagCand fc = new FlagCand(j, mask, j.size, isCraft, secondaryContribution(j, in, forcedTotals));
+        FlagCand fc = new FlagCand(j, mask, j.size, isCraft, secondaryContribution(j, q.in, q.forcedTotals));
         if (j.size < 0) {
-            raw.add(fc);
+            ctx.raw.add(fc);
             return;
         }
         String uk = isCraft == 0 && j.uniqueKey != null ? j.uniqueKey : "";
         String dk = mask + "|" + isCraft + "|" + uk;
-        if (includeSecondaryProfile) dk += "|" + secondaryProfile(j, in, forcedTotals);
-        FlagCand prev = bestNonNeg.get(dk);
+        if (ctx.includeSecondaryProfile) dk += "|" + secondaryProfile(j, q.in, q.forcedTotals);
+        FlagCand prev = ctx.bestNonNeg.get(dk);
         if (prev == null || fc.size < prev.size
                 || (fc.size == prev.size && fc.secondary > prev.secondary + Solver.TOLERANCE)) {
-            bestNonNeg.put(dk, fc);
+            ctx.bestNonNeg.put(dk, fc);
         }
     }
 
@@ -512,7 +512,8 @@ final class FlagCoverSolver {
         boolean better = st.bestJewels == null
                 || usedSize < st.bestSize
                 || (usedSize == st.bestSize && crafts < st.bestCrafts)
-                || (usedSize == st.bestSize && crafts == st.bestCrafts && secondary > st.bestSecondary + Solver.TOLERANCE)
+                || (usedSize == st.bestSize && crafts == st.bestCrafts
+                        && secondary > st.bestSecondary + Solver.TOLERANCE)
                 || (usedSize == st.bestSize && crafts == st.bestCrafts
                 && Math.abs(secondary - st.bestSecondary) <= Solver.TOLERANCE && st.cur.size() < st.bestJewels.size());
         if (better) {

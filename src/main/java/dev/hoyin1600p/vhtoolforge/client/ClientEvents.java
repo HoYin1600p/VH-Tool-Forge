@@ -24,8 +24,8 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Client-side wiring: the hotkey that opens the planner, the per-tick collector update, and a Scan / Collect
- * button column (plus a short status message) added beside storage screens. The target backpack is chosen in the planner.
+ * Client-side wiring: planner hotkey, per-tick collector update, and Scan/Collect buttons
+ * beside storage screens. The target backpack is chosen in the planner.
  */
 public final class ClientEvents {
     private boolean wasInWorld;
@@ -41,7 +41,7 @@ public final class ClientEvents {
         e.enqueueWork(() -> ClientRegistry.registerKeyBinding(Keys.OPEN));
     }
 
-    /** Opens the planner on its hotkey and advances the collector, async collect-plan polling, and debounced saves once per tick. */
+    /** Opens the planner on its hotkey and ticks the collector, async plan polling, and saves. */
     @SubscribeEvent
     public void onTick(TickEvent.ClientTickEvent e) {
         if (e.phase != TickEvent.Phase.END) return;
@@ -68,7 +68,7 @@ public final class ClientEvents {
         Collector.tick();
     }
 
-    /** Flushes pending saves and clears transient client collection/button state when logging out of a world or server. */
+    /** Flushes pending saves and clears transient client state on world or server logout. */
     @SubscribeEvent
     public void onLoggedOut(ClientPlayerNetworkEvent.LoggedOutEvent e) {
         Collector.resetOnDisconnect();
@@ -125,11 +125,12 @@ public final class ClientEvents {
         StorageButtons.add(e, acs);
     }
 
-    /** Blocks manual slot/inventory clicks while Collector is running, showing status if the Collect button is pressed. */
+    /** Blocks manual clicks while Collector runs, showing status if the Collect button is pressed. */
     @SubscribeEvent
     public void onMouseClicked(ScreenEvent.MouseClickedEvent.Pre e) {
         if (Collector.running() && e.getScreen() == Collector.activeScreen()) {
-            if (e.getButton() == 0 && StorageButtons.isCollectButtonClick(e.getScreen(), e.getMouseX(), e.getMouseY())) {
+            if (e.getButton() == 0
+                    && StorageButtons.isCollectButtonClick(e.getScreen(), e.getMouseX(), e.getMouseY())) {
                 String msg = Collector.status();
                 if (!msg.isEmpty()) Toast.show(msg);
             }
@@ -146,7 +147,7 @@ public final class ClientEvents {
         }
     }
 
-    /** Swallows the matching mouse-release after a Scan/Collect button press (and all releases while Collector runs). */
+    /** Swallows the matching mouse-release after a button press, and all releases while Collector runs. */
     @SubscribeEvent
     public void onMouseReleased(ScreenEvent.MouseReleasedEvent.Pre e) {
         boolean swallowed = StorageButtons.consumeSwallowedRelease(e.getScreen(), e.getButton());

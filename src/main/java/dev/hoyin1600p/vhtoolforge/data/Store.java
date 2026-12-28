@@ -103,7 +103,8 @@ public final class Store {
             if (mc != null && mc.player != null && mc.player.getUUID() != null) {
                 return mc.player.getUUID().toString();
             }
-        } catch (Throwable ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
+            // Minecraft client/player may be absent in headless JUnit tests.
         }
         return null;
     }
@@ -290,15 +291,17 @@ public final class Store {
     static Store loadFromCachedResolution(SpResolution res, Path f, Path savesDir, String levelName, String folder,
                                           String key, Path candidateLegacy, Predicate<Jewel> reparsed,
                                           Function<Path, String> levelNameReader) {
-        return StoreIo.loadFromCachedResolution(res, f, savesDir, levelName, folder, key,
-                candidateLegacy, reparsed, levelNameReader);
+        StoreIo.SpLoadRequest req = new StoreIo.SpLoadRequest(
+                f, savesDir, levelName, folder, key, candidateLegacy, reparsed, levelNameReader);
+        return StoreIo.loadFromCachedResolution(res, req);
     }
 
     static Store loadSingleplayer(Path f, Path savesDir, String levelName, String folder, String key,
                                   Path candidateLegacy, Predicate<Jewel> reparsed,
                                   Function<Path, String> levelNameReader) {
-        return StoreIo.loadSingleplayer(f, savesDir, levelName, folder, key,
-                candidateLegacy, reparsed, levelNameReader);
+        StoreIo.SpLoadRequest req = new StoreIo.SpLoadRequest(
+                f, savesDir, levelName, folder, key, candidateLegacy, reparsed, levelNameReader);
+        return StoreIo.loadSingleplayer(req);
     }
 
     static Store loadFrom(Path f, Path legacy, String key, Predicate<Jewel> reparsed) {

@@ -3,8 +3,9 @@ package dev.hoyin1600p.vhtoolforge.model;
 /** Shared storage-source and world-key constants and pure key predicates. */
 public final class SourceKeys {
     public static final String CONTAINER_PREFIX = "CONTAINER@";
+    public static final String GLOBAL = "global";
     public static final String ENDER_CHEST_TAG = "@ender_chest";
-    public static final String ENDER_CHEST_PREFIX = "CONTAINER@global@ender_chest:";
+    public static final String ENDER_CHEST_PREFIX = CONTAINER_PREFIX + GLOBAL + ENDER_CHEST_TAG + ":";
     public static final String SERVER_PREFIX = "server_";
     public static final String LOCAL_PREFIX = "local_";
     public static final String HANDHELD_SUFFIX = "@handheld";

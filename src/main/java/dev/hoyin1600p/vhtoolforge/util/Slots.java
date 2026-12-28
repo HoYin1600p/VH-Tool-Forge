@@ -104,7 +104,8 @@ public final class Slots {
         } catch (IllegalAccessException | RuntimeException e) {
             if (!loggedOffhandComposeMissing) {
                 loggedOffhandComposeMissing = true;
-                VHToolForge.LOG.warn("Could not inspect PlayerOffhandInvWrapper.compose; treating offhand slot as non-player", e);
+                VHToolForge.LOG.warn(
+                        "Could not inspect PlayerOffhandInvWrapper.compose; treating offhand slot as non-player", e);
             }
             return false;
         }

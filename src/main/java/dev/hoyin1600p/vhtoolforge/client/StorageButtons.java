@@ -187,7 +187,7 @@ public final class StorageButtons {
             VHToolForge.LOG.error("Collect planner failed", e);
             clearPendingSolve();
             if (scan != null) scan.active = !Collector.running();
-            Toast.show(SolveRunner.describeError(e));
+            Toast.show(SolveRunner.unwrapFailure(e));
             return;
         }
         clearPendingSolve();
@@ -251,7 +251,7 @@ public final class StorageButtons {
             }
         } catch (Exception | LinkageError e) {
             VHToolForge.LOG.error("Collect preview validation failed", e);
-            Toast.show(SolveRunner.describeError(e));
+            Toast.show(SolveRunner.unwrapFailure(e));
             return false;
         }
         return true;
@@ -353,7 +353,7 @@ public final class StorageButtons {
         } catch (Exception | LinkageError ex) {
             VHToolForge.LOG.error("Collect planner failed to start", ex);
             clearPendingSolve();
-            Toast.show(SolveRunner.describeError(ex));
+            Toast.show(SolveRunner.unwrapFailure(ex));
         }
     }
 

@@ -8,11 +8,11 @@ import iskallia.vault.item.tool.ToolType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiComponent;
 import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -62,8 +62,8 @@ public final class Icons {
 
     static ItemStack vhItem(String path, Item fallback) {
         ResourceLocation rl = ResourceLocation.tryParse("the_vault:" + path);
-        var item = rl == null ? Items.AIR : Registry.ITEM.get(rl);
-        return new ItemStack(item == Items.AIR ? fallback : item);
+        Item item = rl == null ? Items.AIR : ForgeRegistries.ITEMS.getValue(rl);
+        return new ItemStack(item == null || item == Items.AIR ? fallback : item);
     }
 
     /** Draws the 16x16 icon of a stat at the given position. */

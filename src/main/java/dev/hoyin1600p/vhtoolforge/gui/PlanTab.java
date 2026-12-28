@@ -162,27 +162,40 @@ final class PlanTab {
         outline(pose, x, y, leftW, gh, CARD_EDGE);
 
         if (y + headerH > ctx.contentTop && y < ctx.contentBottom) {
-            String shownTitle = GuiDraw.ellipsize(ctx.font, title.title(), availTitle);
-            ctx.font.draw(pose, shownTitle, titleX, y + 7, WHITE);
-            int cntColor = uncertain > 0 ? PART : (done == js.size() && done > 0 ? GOOD : DIM);
-            ctx.font.draw(pose, cnt, x + leftW - 8 - cntW, y + 7, cntColor);
-
-            boolean truncated = !shownTitle.equals(title.title());
-            if (inlineSub) {
-                ctx.font.draw(pose, title.sub(), titleX + ctx.font.width(shownTitle) + 6, y + 7, NOTE);
-            } else if (twoLineHeader) {
-                String shownSub = GuiDraw.ellipsize(ctx.font, title.sub(), Math.max(20, leftW - 16));
-                if (!shownSub.equals(title.sub())) truncated = true;
-                ctx.font.draw(pose, shownSub, titleX, y + 17, NOTE);
-            }
-            if (truncated) {
-                List<Component> tip = new ArrayList<>();
-                tip.add(new TextComponent(title.title()).withStyle(ChatFormatting.WHITE));
-                if (!title.sub().isEmpty()) tip.add(new TextComponent(title.sub()).withStyle(ChatFormatting.GRAY));
-                ctx.hit(x, y, leftW, headerH, null, () -> tip);
-            }
+            drawGroupHeader(pose, title, cnt, cntW, x, y, headerH, availTitle, inlineSub, twoLineHeader, done,
+                    js.size(), uncertain);
         }
-        int gy = y + headerH;
+        drawGroupSlots(pose, js, x, y + headerH, rows, perRow);
+        return gh;
+    }
+
+    private void drawGroupHeader(PoseStack pose, GroupTitle title, String cnt, int cntW, int x, int y,
+                                 int headerH, int availTitle, boolean inlineSub, boolean twoLineHeader,
+                                 long done, int total, long uncertain) {
+        int leftW = ctx.leftW;
+        int titleX = x + 8;
+        String shownTitle = GuiDraw.ellipsize(ctx.font, title.title(), availTitle);
+        ctx.font.draw(pose, shownTitle, titleX, y + 7, WHITE);
+        int cntColor = uncertain > 0 ? PART : (done == total && done > 0 ? GOOD : DIM);
+        ctx.font.draw(pose, cnt, x + leftW - 8 - cntW, y + 7, cntColor);
+
+        boolean truncated = !shownTitle.equals(title.title());
+        if (inlineSub) {
+            ctx.font.draw(pose, title.sub(), titleX + ctx.font.width(shownTitle) + 6, y + 7, NOTE);
+        } else if (twoLineHeader) {
+            String shownSub = GuiDraw.ellipsize(ctx.font, title.sub(), Math.max(20, leftW - 16));
+            if (!shownSub.equals(title.sub())) truncated = true;
+            ctx.font.draw(pose, shownSub, titleX, y + 17, NOTE);
+        }
+        if (truncated) {
+            List<Component> tip = new ArrayList<>();
+            tip.add(new TextComponent(title.title()).withStyle(ChatFormatting.WHITE));
+            if (!title.sub().isEmpty()) tip.add(new TextComponent(title.sub()).withStyle(ChatFormatting.GRAY));
+            ctx.hit(x, y, leftW, headerH, null, () -> tip);
+        }
+    }
+
+    private void drawGroupSlots(PoseStack pose, List<Jewel> js, int x, int gy, int rows, int perRow) {
         int firstRow = Math.max(0, (ctx.contentTop - gy) / 20);
         int lastRow = Math.min(rows - 1, (ctx.contentBottom - 1 - gy) / 20);
         for (int r = firstRow; r <= lastRow; r++) {
@@ -194,7 +207,6 @@ final class PlanTab {
                 drawJewelSlot(pose, js.get(k), x + 8 + (k - start) * 20, ry);
             }
         }
-        return gh;
     }
 
     private void drawJewelSlot(PoseStack pose, Jewel j, int jx, int jy) {

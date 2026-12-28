@@ -68,7 +68,10 @@ public final class Planner {
         return requiredFlags(s, true);
     }
 
-    /** Must-have yes/no stats, optionally excluding {@link StatIds#LOOTER_AFFINITY} when unsupported by the VH build. */
+    /**
+     * Must-have yes/no stats, optionally excluding {@link StatIds#LOOTER_AFFINITY}
+     * when unsupported by the VH build.
+     */
     public static Set<String> requiredFlags(Settings s, boolean includeLooter) {
         Set<String> out = new LinkedHashSet<>();
         String base = baseFlag(s);
