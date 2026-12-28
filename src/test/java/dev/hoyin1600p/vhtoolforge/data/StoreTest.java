@@ -1483,12 +1483,8 @@ class StoreTest {
         assertFalse(chestStore.loadFailed);
         assertFalse(chestStore.isDirty());
         assertEquals(3, chestStore.schemaVersion);
-        assertTrue(chestStore.settings.flags.contains("looter_affinity"));
-        assertTrue(chestStore.settings.flags.contains("smelting"));
-        assertFalse(chestStore.settings.flags.contains("wooden_affinity"));
-        assertFalse(chestStore.settings.flags.contains("ornate_affinity"));
-        assertTrue(chestStore.jewels.get(0).flags.contains("wooden_affinity"));
-        assertTrue(chestStore.jewels.get(0).flags.contains("coin_affinity"));
+        assertEquals(Set.of("looter_affinity", "smelting"), chestStore.settings.flags);
+        assertEquals(Set.of("wooden_affinity", "coin_affinity"), chestStore.jewels.get(0).flags);
 
         // Save + reload idempotence and older-VH planner contract (unsupported Looter drops cleanly).
         assertTrue(chestStore.saveTo(chestFile));
@@ -1510,9 +1506,7 @@ class StoreTest {
                 """, StandardCharsets.UTF_8);
         Store coinStore = Store.loadFrom(coinOnlyFile, null, "local_coin_only", j -> true);
         assertFalse(coinStore.isDirty());
-        assertFalse(coinStore.settings.flags.contains("coin_affinity"));
-        assertFalse(coinStore.settings.flags.contains("looter_affinity"));
-        assertTrue(coinStore.settings.flags.contains("hydrovoid"));
+        assertEquals(Set.of("hydrovoid"), coinStore.settings.flags);
 
         Path mixedFile = dir.resolve("local_mixed.json");
         Files.writeString(mixedFile, """

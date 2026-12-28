@@ -54,8 +54,10 @@ class TargetsTabTest {
     @Test
     void showFlagHidesLooterWhenUnsupportedWhileKeepingLegacyHidden() {
         Set<String> shown = shownIds(settings(BaseType.PICK), false);
+        assertEquals(Set.of(
+                StatIds.SOULBOUND, StatIds.PICKING, StatIds.AXING, StatIds.SHOVELLING, StatIds.REAPING,
+                StatIds.SMELTING, StatIds.PULVERIZING, StatIds.HYDROVOID), shown);
         assertFalse(shown.contains(StatIds.LOOTER_AFFINITY));
         for (String legacy : LEGACY_AFFINITIES) assertFalse(shown.contains(legacy));
-        assertEquals(8, shown.size());
     }
 }

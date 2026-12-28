@@ -56,6 +56,9 @@ class StatIdsTest {
         for (Stats.Flag f : Stats.FLAGS) {
             assertEquals(!legacy.contains(f.id()), f.selectable(), "selectable mismatch for " + f.id());
         }
+        assertEquals(List.of(
+                StatIds.WOODEN_AFFINITY, StatIds.ORNATE_AFFINITY,
+                StatIds.GILDED_AFFINITY, StatIds.LIVING_AFFINITY), StatIds.CHEST_AFFINITY_LIST);
         assertEquals(Set.of(
                 StatIds.WOODEN_AFFINITY, StatIds.ORNATE_AFFINITY,
                 StatIds.GILDED_AFFINITY, StatIds.LIVING_AFFINITY), StatIds.CHEST_AFFINITIES);
