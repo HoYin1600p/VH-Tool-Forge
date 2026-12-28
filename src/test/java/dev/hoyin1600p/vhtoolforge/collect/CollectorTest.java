@@ -1206,6 +1206,73 @@ class CollectorTest {
     }
 
     @Test
+    void legitimateFingerprintFallbackContainerPullsAcceptBothCopiesWithoutRollback() {
+        String snbtX1 = "{fp:\"fpA\",raw:\"X1\"}";
+        String snbtX2 = "{fp:\"fpA\",raw:\"X2\"}";
+        String snbtLeanY = "{fp:\"fpA\",lean:\"Y\"}";
+        SimHost host = new SimHost() {
+            @Override
+            public ContainerPull pullFromContainerKey(Jewel j) {
+                cursor = new Stack("fpA", 1, ItemKind.JEWEL, snbtLeanY);
+                slots.remove(SOURCE_SLOT);
+                return new ContainerPull(SOURCE_SLOT, snbtLeanY);
+            }
+        };
+        host.slots.put(SOURCE_SLOT, new Stack("fpA", 1, ItemKind.JEWEL, snbtLeanY));
+        CollectEngine engine = new CollectEngine(host);
+        engine.start(List.of(jewelSnbt("j1", "fpA", snbtX1), jewelSnbt("j2", "fpA", snbtX2)));
+        host.runUntilStopped(engine, 200);
+
+        assertEquals(CollectEngine.StopReason.DONE, host.stopReason);
+        assertEquals(2, host.stoppedMoved);
+        assertEquals(List.of("j1", "j2"), host.collected.stream().map(j -> j.id).toList());
+        assertTrue(host.rolledBack.isEmpty());
+    }
+
+    @Test
+    void noSafeSpaceOnContainerEntersPutBackAndWaitsForCursorClear() {
+        SimHost host = new SimHost() {
+            int calls = 0;
+
+            @Override
+            public boolean hasSafeSpaceFor(Jewel j) {
+                return ++calls == 1; // true on pull(), false on deposit()
+            }
+
+            @Override
+            public void leftClick(int slot) {
+                clickCount++;
+                // Simulate async server echo: keep jewel on cursor until test clears it.
+            }
+        };
+        host.putSource("fpA", 1);
+        CollectEngine engine = new CollectEngine(host);
+        engine.start(List.of(jewel("j1", "fpA")));
+
+        for (int i = 0; i < 30 && engine.phase() != CollectEngine.Phase.PUT_BACK; i++) {
+            engine.tick();
+        }
+        assertEquals(CollectEngine.Phase.PUT_BACK, engine.phase());
+        assertEquals(1, host.clickCount);
+        assertTrue(engine.running());
+
+        // Still waiting while server has not cleared the cursor yet
+        engine.tick();
+        engine.tick();
+        assertTrue(engine.running());
+        assertEquals(CollectEngine.Phase.PUT_BACK, engine.phase());
+
+        // Server confirms the return to SOURCE_SLOT
+        host.slots.put(SOURCE_SLOT, host.cursor);
+        host.cursor = null;
+        host.runUntilStopped(engine, 20);
+
+        assertEquals(CollectEngine.StopReason.NO_SAFE_SPACE, host.stopReason);
+        assertEquals(0, host.backpackStored);
+        assertEquals(0, host.collected.size());
+    }
+
+    @Test
     void legitimateFingerprintFallbackNetworkPullsAcceptBothCopiesWithoutRollback() {
         String snbtX1 = "{fp:\"fpA\",raw:\"X1\"}";
         String snbtX2 = "{fp:\"fpA\",raw:\"X2\"}";

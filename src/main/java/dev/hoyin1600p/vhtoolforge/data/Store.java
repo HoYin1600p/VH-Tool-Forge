@@ -235,10 +235,21 @@ public final class Store {
         String safe = sanitize(raw);
         String plain = "server_" + safe;
         if (!safe.equals(raw)) {
-            if (dataDir != null && probeFile(dataDir.resolve(plain + ".json")) == FilePresence.PRESENT) {
-                return plain;
+            String hashed = plain + "_" + sha1Hex8(raw);
+            if (dataDir != null) {
+                if (probeFile(dataDir.resolve(hashed + ".json")) != FilePresence.MISSING) {
+                    return hashed;
+                }
+                Path plainFile = dataDir.resolve(plain + ".json");
+                FilePresence plainPresence = probeFile(plainFile);
+                if (plainPresence == FilePresence.UNREADABLE) {
+                    return plain;
+                }
+                if (plainPresence == FilePresence.PRESENT && readSchemaVersion(plainFile) < 2) {
+                    return plain;
+                }
             }
-            return plain + "_" + sha1Hex8(raw);
+            return hashed;
         }
         return plain;
     }
@@ -420,17 +431,27 @@ public final class Store {
         String folder = folderPath != null ? folderPath.toString() : levelName;
         Path candidateLegacy = file("local_" + sanitize(levelName));
         if (sp == cachedSpServer && cachedSpRes != null && key.equals(cachedSpRes.key())) {
-            int ver = cachedSpRes.plainVer();
-            if (ver >= 2 || ver == -1) {
-                return loadFrom(f, null, key, JewelReader::reparseFromSnbt, false);
-            }
-            if (cachedSpRes.ambiguousLegacy()) {
-                return loadFrom(f, null, key, JewelReader::reparseFromSnbt, true);
-            }
-            return loadFrom(f, candidateLegacy, key, JewelReader::reparseFromSnbt, false);
+            return loadFromCachedResolution(cachedSpRes, f, root.getParent(), levelName, folder, key,
+                    candidateLegacy, JewelReader::reparseFromSnbt, Store::readLevelDatName);
         }
         return loadSingleplayer(f, root.getParent(), levelName, folder, key,
                 candidateLegacy, JewelReader::reparseFromSnbt, Store::readLevelDatName);
+    }
+
+    static Store loadFromCachedResolution(SpResolution res, Path f, Path savesDir, String levelName, String folder,
+                                          String key, Path candidateLegacy, Predicate<Jewel> reparsed,
+                                          Function<Path, String> levelNameReader) {
+        int ver = res.plainVer();
+        if (ver >= 2 || ver == -1) {
+            return loadFrom(f, null, key, reparsed, false);
+        }
+        if (ver == 0 || ver == 1) {
+            if (res.ambiguousLegacy()) {
+                return loadFrom(f, null, key, reparsed, true);
+            }
+            return loadFrom(f, candidateLegacy, key, reparsed, false);
+        }
+        return loadSingleplayer(f, savesDir, levelName, folder, key, candidateLegacy, reparsed, levelNameReader);
     }
 
     static Store loadSingleplayer(Path f, Path savesDir, String levelName, String folder, String key,
@@ -588,14 +609,14 @@ public final class Store {
         }
         Set<String> invalidSources = new LinkedHashSet<>();
         s.jewels.removeIf(j -> {
-            boolean bad = isInvalidJewel(j, invalidSources);
+            boolean bad = isInvalidJewel(j, invalidSources, false);
             if (bad && j != null && !isBlank(j.sourceKey)) invalidSources.add(j.sourceKey);
             return bad;
         });
         if (s.plan != null) {
             boolean badPlan = false;
             for (Jewel pj : s.plan) {
-                if (isInvalidJewel(pj, invalidSources)) {
+                if (isInvalidJewel(pj, invalidSources, true)) {
                     if (pj != null && !isBlank(pj.sourceKey)) invalidSources.add(pj.sourceKey);
                     badPlan = true;
                 }
@@ -616,12 +637,13 @@ public final class Store {
         s.uncertainCollected.removeIf(Objects::isNull);
     }
 
-    private static boolean isInvalidJewel(Jewel j, Set<String> invalidSources) {
+    private static boolean isInvalidJewel(Jewel j, Set<String> invalidSources, boolean strictNums) {
         if (j == null) return true;
+        boolean removedNonFinite = false;
         if (j.nums == null) {
             j.nums = new LinkedHashMap<>();
         } else {
-            boolean removedNonFinite = j.nums.values().removeIf(v -> v == null || !Double.isFinite(v));
+            removedNonFinite = j.nums.values().removeIf(v -> v == null || !Double.isFinite(v));
             if (removedNonFinite && !isBlank(j.sourceKey)) invalidSources.add(j.sourceKey);
         }
         if (j.flags == null) j.flags = new LinkedHashSet<>();
@@ -629,6 +651,7 @@ public final class Store {
         if (j.extras == null) j.extras = new LinkedHashSet<>();
         else j.extras.removeIf(Objects::isNull);
         if (j.kind == null) j.kind = Jewel.Kind.STORED;
+        if (strictNums && removedNonFinite) return true;
         if (j.kind == Jewel.Kind.STORED) {
             return isBlank(j.id) || isBlank(j.sourceKey) || isBlank(j.snbt);
         }
@@ -910,6 +933,11 @@ public final class Store {
     }
 
     void replaceSourceKeysTo(Source src, List<Jewel> found, Collection<String> aliasKeys, boolean forceDisabled, Path f) {
+        replaceSourceKeysTo(src, found, aliasKeys, forceDisabled, f, activePlayerUuid());
+    }
+
+    void replaceSourceKeysTo(Source src, List<Jewel> found, Collection<String> aliasKeys, boolean forceDisabled,
+                             Path f, String activeUuid) {
         Set<String> keysToRemove = new LinkedHashSet<>();
         if (src.key != null) keysToRemove.add(src.key);
         if (aliasKeys != null) {
@@ -940,8 +968,7 @@ public final class Store {
         sources.add(src);
         jewels.removeIf(j -> j != null && keysToRemove.contains(j.sourceKey));
         jewels.addAll(found);
-        if (plan != null && src.key != null && isPlanOwnedByCurrentPlayer()) {
-            String activeUuid = activePlayerUuid();
+        if (plan != null && src.key != null && isPlanOwnedBy(activeUuid)) {
             boolean foreignEnderTarget = src.key.startsWith("CONTAINER@global@ender_chest:")
                     && (activeUuid == null || !src.key.equals("CONTAINER@global@ender_chest:" + activeUuid));
             if (!foreignEnderTarget) {

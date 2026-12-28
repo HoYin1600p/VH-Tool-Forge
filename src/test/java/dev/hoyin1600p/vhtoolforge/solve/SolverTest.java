@@ -858,4 +858,80 @@ class SolverTest {
             assertEquals(1.0, r.percent(), 1e-9);
         }
     }
+
+    @Test
+    void chestBundleDpDoesNotDoubleCountOverlappingHeadroomOrDuplicateNiceFlag() {
+        // Both wooden candidates cost size 2, and ornate already provides +10 MS (filling the 10 MS headroom) + soulbound.
+        // Marginal sum would overcount wDupMS (+10 MS + soulbound -> ~2.0) vs wReach (+0.5 Reach -> 0.5),
+        // whereas exact cumulative scoring sees wDupMS adds 0 and wReach adds +0.5 Reach (100% total).
+        for (boolean dupFirst : new boolean[]{true, false}) {
+            Solver.Input in = new Solver.Input();
+            in.capacity = 8;
+            in.baseFlag = "picking";
+            in.requiredFlags.add("looter_affinity");
+            in.niceFlags.add("soulbound");
+            in.goals.add(new Solver.NumGoal("mining_speed", 19, 9, 1, 0));
+            in.goals.add(new Solver.NumGoal("reach", 1.0, 0.0, 1, 0));
+            Jewel wDup = jewel(2, Map.of("mining_speed", 10.0), "wooden_affinity", "soulbound");
+            Jewel wReach = jewel(2, Map.of("reach", 0.5), "wooden_affinity");
+            Jewel o = jewel(2, Map.of("mining_speed", 10.0), "ornate_affinity", "soulbound");
+            Jewel g = jewel(2, Map.of(), "gilded_affinity");
+            Jewel l = jewel(2, Map.of(), "living_affinity");
+            if (dupFirst) in.pool.addAll(List.of(o, wDup, wReach, g, l));
+            else in.pool.addAll(List.of(o, wReach, wDup, g, l));
+
+            Solver.Result r = Solver.solve(in);
+            assertTrue(r.missing.isEmpty());
+            assertFalse(r.over);
+            assertEquals(8, r.used);
+            assertEquals(4, r.selected.size());
+            assertTrue(r.selected.contains(wReach), "dupFirst=" + dupFirst + ": exact cumulative DP must pick wReach over duplicate MS+soulbound");
+            assertTrue(r.selected.contains(o));
+            assertEquals(2.5 / 3.0, r.percent(), 1e-9);
+        }
+    }
+
+    @Test
+    void boundedFlagSearchRetriesWithPlainDedupWhenProfileDedupExhaustsNodeBudget() {
+        // Construct a required-flag set with enough distinct secondary profiles on size-10 decoy jewels
+        // to exhaust MAX_REQUIRED_FLAG_NODES under profile dedup, while plain dedup shrinks each mask
+        // to one representative and finds the valid size-6 cover immediately.
+        Solver.Input in = new Solver.Input();
+        in.capacity = 6;
+        in.baseFlag = "picking";
+        in.requiredFlags.addAll(List.of("axing", "shovelling", "reaping", "smelting", "pulverizing", "hydrovoid"));
+        in.goals.add(new Solver.NumGoal("mining_speed", 100, 9, 1, 0));
+        in.goals.add(new Solver.NumGoal("item_quantity", 1.0, 0, 1, 0));
+        in.goals.add(new Solver.NumGoal("item_rarity", 1.0, 0, 1, 0));
+        in.goals.add(new Solver.NumGoal("trap_disarming", 1.0, 0, 1, 0));
+        in.goals.add(new Solver.NumGoal("copiously", 1.0, 0, 1, 0));
+        in.niceFlags.add("soulbound");
+
+        // Trigger bounded fallback via greedy overshoot on axing+shovelling (3+2=5? Make capacity 6 and add greedy trap)
+        String[] stats = {"mining_speed", "item_quantity", "item_rarity", "trap_disarming", "copiously"};
+        for (String req : List.of("axing", "shovelling", "reaping", "smelting", "pulverizing")) {
+            // Multiple complementary secondary profiles that cannot fit together at size 2 each
+            for (int m = 1; m < (1 << stats.length); m++) {
+                Map<String, Double> nums = new java.util.LinkedHashMap<>();
+                for (int b = 0; b < stats.length; b++) if ((m & (1 << b)) != 0) nums.put(stats[b], 0.01);
+                in.pool.add(jewel(1, nums, req));
+            }
+        }
+        in.pool.add(jewel(1, Map.of(), "hydrovoid"));
+        // Greedy decoy that covers axing+shovelling at size 1.5/2 = 0.75 while optimal is 6x size-1 jewels
+        in.pool.add(jewel(2, Map.of(), "axing", "shovelling"));
+        // Add a conflicting unique trap so greedy misses hydrovoid and enters bounded search
+        Jewel uniqTrap = jewel(1, Map.of(), "axing", "shovelling");
+        uniqTrap.uniqueKey = "the_vault:trap";
+        Jewel uniqHyd = jewel(1, Map.of(), "hydrovoid");
+        uniqHyd.uniqueKey = "the_vault:trap";
+        in.pool.removeIf(j -> j.flags.contains("hydrovoid"));
+        in.pool.add(uniqTrap);
+        in.pool.add(uniqHyd);
+
+        Solver.Result r = Solver.solve(in);
+        assertTrue(r.missing.isEmpty(), "plain-dedup retry must still find the feasible size-6 cover");
+        assertFalse(r.over);
+        assertTrue(r.used <= 6);
+    }
 }

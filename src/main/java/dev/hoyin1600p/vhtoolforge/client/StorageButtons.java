@@ -255,7 +255,8 @@ public final class StorageButtons {
     }
 
     private static void clearPendingSolve() {
-        if (pendingSolve != null) pendingSolve.cancel(true);
+        // Solver.solve does not poll interruption, so cancel(false) avoids interrupting the worker thread mid-solve.
+        if (pendingSolve != null) pendingSolve.cancel(false);
         pendingSolve = null;
         pendingScreen = new WeakReference<>(null);
         pendingStore = null;
@@ -450,8 +451,13 @@ public final class StorageButtons {
                     Toast.show(I18n.get("message.vhtoolforge.not_a_storage"));
                     return;
                 }
-                if (Backpacks.chosen(store.settings) == null) {
+                Backpacks.Found bp = Backpacks.chosen(store.settings);
+                if (bp == null) {
                     Toast.show(I18n.get("message.vhtoolforge.no_backpack"));
+                    return;
+                }
+                if (Collector.isOpenBackpackTarget(screen, bp)) {
+                    Toast.show(I18n.get("message.vhtoolforge.stopped_same_backpack"));
                     return;
                 }
                 if (!acs.getMenu().getCarried().isEmpty()) {

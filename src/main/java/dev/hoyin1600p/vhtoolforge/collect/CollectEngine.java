@@ -52,8 +52,20 @@ public final class CollectEngine {
             return cursorFingerprint();
         }
 
+        /** Result of pulling a jewel from a container slot, carrying its slot index and optional exact SNBT key. */
+        record ContainerPull(int slot, String exactKey) {}
+
         boolean isContainerSource();
         int pullFromContainer(Jewel j);
+
+        /**
+         * Pulls a jewel from a container slot and returns its slot index and exact SNBT key
+         * (empty string if dispatched without NBT), or {@code null} if not found/failed.
+         */
+        default ContainerPull pullFromContainerKey(Jewel j) {
+            int slot = pullFromContainer(j);
+            return slot >= 0 ? new ContainerPull(slot, null) : null;
+        }
         boolean pullFromNetwork(Jewel j);
         /**
          * Pulls a jewel from an AE2/RS network and returns the exact SNBT key of the entry actually
@@ -508,8 +520,15 @@ public final class CollectEngine {
 
         boolean ok;
         if (host.isContainerSource()) {
-            pulledSlot = host.pullFromContainer(current);
-            ok = pulledSlot >= 0;
+            Host.ContainerPull cp = host.pullFromContainerKey(current);
+            if (cp != null && cp.slot() >= 0) {
+                pulledSlot = cp.slot();
+                ok = true;
+                dispatchedExactKey = (cp.exactKey() != null && !cp.exactKey().isEmpty()) ? cp.exactKey() : null;
+            } else {
+                pulledSlot = -1;
+                ok = false;
+            }
         } else {
             String key = host.pullFromNetworkKey(current);
             ok = key != null;
@@ -801,6 +820,9 @@ public final class CollectEngine {
             } else if (canPlaceCursorInSlot(pulledSlot)) {
                 host.leftClick(pulledSlot);
                 if (!running) return;
+                stopNoSpaceAfterPutBack = true;
+                enter(Phase.PUT_BACK, TIMEOUT);
+                return;
             }
         }
         stop(StopReason.NO_SAFE_SPACE);

@@ -33,7 +33,7 @@ public final class Settings {
     public boolean extraCapacity;
     /** Show the Scan / Collect buttons beside storage screens. */
     public boolean showStorageButtons = true;
-    /** Allow crafting fixed-value stat jewels at the Tool Station when storage falls short (flag jewels like Soulbound are controlled separately). */
+    /** Allow crafting optional jewels (fixed-value stat jewels and nice-to-have flags like Soulbound) at the Tool Station when storage falls short; required flags are always eligible. */
     public boolean craftStatJewels = true;
     public int extraCapacityAmount = 10;
     public Map<String, Target> targets = new LinkedHashMap<>();

@@ -519,7 +519,7 @@ class StoreTest {
     }
 
     @Test
-    void rescanningLegacyHandheldReenablesSameKeyOrLeavesUuidIndependent(@TempDir Path dir) {
+    void rescanningLegacyHandheldPreservesEnabledOrLeavesUuidIndependent(@TempDir Path dir) {
         Path file = dir.resolve("handheld_rescan.json");
         Store s = new Store();
         Source handheld = new Source();
@@ -1297,12 +1297,16 @@ class StoreTest {
         s.plan = List.of(planned);
         s.planOwnerUuid = "owner-uuid";
 
-        // Foreign player rescanning into their own Ender Chest key must not rewrite owner's plan
+        // 1. Foreign player rescanning into their own Ender Chest key must not rewrite owner's plan
         Source foreignEnder = new Source();
         foreignEnder.key = "CONTAINER@global@ender_chest:other-uuid";
         foreignEnder.kind = Source.Kind.CONTAINER;
         foreignEnder.label = "Ender Chest";
-        s.replaceSourceKeysTo(foreignEnder, List.of(), List.of(oldSrc.key), file);
+        s.replaceSourceKeysTo(foreignEnder, List.of(), List.of(oldSrc.key), false, file, "other-uuid");
+        assertEquals(oldSrc.key, s.plan.get(0).sourceKey);
+
+        // 2. Even when activeUuid owns the plan, rewriting onto a foreign @ender_chest:<uuid> target is blocked
+        s.replaceSourceKeysTo(foreignEnder, List.of(), List.of(oldSrc.key), false, file, "owner-uuid");
         assertEquals(oldSrc.key, s.plan.get(0).sourceKey);
     }
 
@@ -1312,9 +1316,37 @@ class StoreTest {
         String hashed = Store.multiplayerWorldKey(dataDir, ip);
         assertTrue(hashed.startsWith("server_play.example.com_25565_"));
 
-        Path legacy = dataDir.resolve("server_play.example.com_25565.json");
-        Files.writeString(legacy, "{}", StandardCharsets.UTF_8);
+        // A clean-IP schema-3 store at server_play.example.com_25565.json must NOT be hijacked by play.example.com:25565
+        Path plainFile = dataDir.resolve("server_play.example.com_25565.json");
+        Files.writeString(plainFile, "{\"schemaVersion\": 3}", StandardCharsets.UTF_8);
+        assertEquals(hashed, Store.multiplayerWorldKey(dataDir, ip));
+
+        // Legacy v0/v1 file at plain path IS kept for migration when no hashed file exists
+        Files.writeString(plainFile, "{\"schemaVersion\": 1}", StandardCharsets.UTF_8);
         assertEquals("server_play.example.com_25565", Store.multiplayerWorldKey(dataDir, ip));
+
+        // If a hashed file already exists, hashed wins even when plain legacy file exists
+        Files.writeString(dataDir.resolve(hashed + ".json"), "{\"schemaVersion\": 3}", StandardCharsets.UTF_8);
+        assertEquals(hashed, Store.multiplayerWorldKey(dataDir, ip));
+    }
+
+    @Test
+    void cachedSpResolutionWithPlainVerMinusTwoFallsThroughToAmbiguityCheck(@TempDir Path root) throws Exception {
+        Path savesDir = root.resolve("saves");
+        Path dataDir = root.resolve("data");
+        Files.createDirectories(savesDir.resolve("World"));
+        Files.createDirectories(savesDir.resolve("World (1)"));
+        Files.createDirectories(dataDir);
+
+        Path legacyV1 = dataDir.resolve("local_World.json");
+        String v1Text = "{\"settings\": {\"extraCapacity\": true, \"extraCapacityAmount\": 100}, \"jewels\": []}";
+        Files.writeString(legacyV1, v1Text, StandardCharsets.UTF_8);
+
+        Store.SpResolution res = new Store.SpResolution("local_World", false, -2);
+        Store blocked = Store.loadFromCachedResolution(res, legacyV1, savesDir, "World", "World", "local_World",
+                legacyV1, j -> true, dir -> null);
+        assertTrue(blocked.loadFailed);
+        assertEquals(v1Text, Files.readString(legacyV1, StandardCharsets.UTF_8));
     }
 
     @Test
@@ -1348,6 +1380,25 @@ class StoreTest {
         assertNull(s.plan);
         assertNull(s.planOwnerUuid);
         assertTrue(s.collected.isEmpty());
+
+        // Plan jewel with valid snbt/id/sourceKey but non-finite double in nums also clears plan & planOwnerUuid
+        Path planNonFinite = dir.resolve("plan_nonfinite.json");
+        Files.writeString(planNonFinite, """
+                {
+                  "schemaVersion": 3,
+                  "sources": [{"key": "src", "kind": "CONTAINER", "label": "Chest"}],
+                  "jewels": [{"id": "src|1", "sourceKey": "src", "snbt": "{}", "nums": {"mining_speed": 2.0}}],
+                  "plan": [{"id": "src|1", "sourceKey": "src", "kind": "STORED", "snbt": "{}", "nums": {"mining_speed": 1e309}}],
+                  "planOwnerUuid": "uuid-a",
+                  "collected": ["src|1"]
+                }
+                """, StandardCharsets.UTF_8);
+
+        Store s2 = Store.loadFrom(planNonFinite, null, "plan_nonfinite", j -> true);
+        assertTrue(s2.source("src").needsRescan);
+        assertNull(s2.plan);
+        assertNull(s2.planOwnerUuid);
+        assertTrue(s2.collected.isEmpty());
     }
 
     @Test

@@ -677,7 +677,26 @@ public final class Solver {
             }
         }
 
-        // Build and deduplicate flag-covering candidates (stored + crafts).
+        FlagSearchState st = runFlagSearch(in, forced, forcedTotals, bitOf, looterBit, chestMask, reqMask, forcedUsed, maxSize, maxCrafts, true);
+        if (st == null) return null;
+        if (st.nodes > st.maxNodes && st.bestJewels == null) {
+            // Retry with plain (mask, isCraft, uniqueKey) dedup so expanded secondary profiles
+            // never push a solvable cover past MAX_REQUIRED_FLAG_NODES.
+            FlagSearchState retry = runFlagSearch(in, forced, forcedTotals, bitOf, looterBit, chestMask, reqMask, forcedUsed, maxSize, maxCrafts, false);
+            if (retry != null) st = retry;
+        }
+        if (st.bestJewels == null || st.bestSize > maxSize || st.bestCrafts > maxCrafts) return null;
+
+        List<Jewel> result = new ArrayList<>(forced.size() + st.bestJewels.size());
+        result.addAll(forced);
+        result.addAll(st.bestJewels);
+        return result;
+    }
+
+    private static FlagSearchState runFlagSearch(Input in, List<Jewel> forced, Totals forcedTotals,
+                                                 Map<String, Integer> bitOf, int looterBit, int chestMask,
+                                                 int reqMask, int forcedUsed, int maxSize, int maxCrafts,
+                                                 boolean includeSecondaryProfile) {
         List<FlagCand> raw = new ArrayList<>();
         Map<String, FlagCand> bestNonNeg = new HashMap<>();
         for (Jewel j : in.pool) {
@@ -688,8 +707,8 @@ public final class Solver {
             if (j.size < 0) {
                 raw.add(fc);
             } else {
-                String dk = mask + "|0|" + (j.uniqueKey == null ? "" : j.uniqueKey)
-                        + "|" + secondaryProfile(j, in, forcedTotals);
+                String dk = mask + "|0|" + (j.uniqueKey == null ? "" : j.uniqueKey);
+                if (includeSecondaryProfile) dk += "|" + secondaryProfile(j, in, forcedTotals);
                 FlagCand prev = bestNonNeg.get(dk);
                 if (prev == null || fc.size < prev.size
                         || (fc.size == prev.size && fc.secondary > prev.secondary + TOLERANCE)) {
@@ -705,7 +724,8 @@ public final class Solver {
             if (cj.size < 0) {
                 raw.add(fc);
             } else {
-                String dk = mask + "|1|" + secondaryProfile(cj, in, forcedTotals);
+                String dk = mask + "|1|";
+                if (includeSecondaryProfile) dk += secondaryProfile(cj, in, forcedTotals);
                 FlagCand prev = bestNonNeg.get(dk);
                 if (prev == null || fc.size < prev.size
                         || (fc.size == prev.size && fc.secondary > prev.secondary + TOLERANCE)) {
@@ -714,10 +734,9 @@ public final class Solver {
             }
         }
         raw.addAll(bestNonNeg.values());
-        final int requiredMask = reqMask;
         raw.sort((a, b) -> {
-            int ac = Math.max(1, Integer.bitCount(a.mask & requiredMask));
-            int bc = Math.max(1, Integer.bitCount(b.mask & requiredMask));
+            int ac = Math.max(1, Integer.bitCount(a.mask & reqMask));
+            int bc = Math.max(1, Integer.bitCount(b.mask & reqMask));
             int cmp = Double.compare((double) a.size / ac, (double) b.size / bc);
             if (cmp != 0) return cmp;
             cmp = Integer.compare(a.size, b.size);
@@ -733,12 +752,7 @@ public final class Solver {
 
         FlagSearchState st = new FlagSearchState(in, forced, raw, reqMask, looterBit, chestMask, maxSize, maxCrafts, MAX_REQUIRED_FLAG_NODES);
         searchRequiredFlags(st, 0, forcedUsed, 0, minNegSum);
-        if (st.bestJewels == null || st.bestSize > maxSize || st.bestCrafts > maxCrafts) return null;
-
-        List<Jewel> result = new ArrayList<>(forced.size() + st.bestJewels.size());
-        result.addAll(forced);
-        result.addAll(st.bestJewels);
-        return result;
+        return st;
     }
 
     private static int flagCandMask(Jewel j, Map<String, Integer> bitOf, int looterBit, int chestMask) {
@@ -835,10 +849,40 @@ public final class Solver {
         }
     }
 
+    /** Exact cumulative numeric and nice-to-have score of {@code baseTotals} plus {@code bundle}. */
+    private static double bundleSecondary(Input in, Totals baseTotals, List<Jewel> bundle) {
+        Map<String, Double> nums = new HashMap<>(baseTotals.nums);
+        Set<String> flags = new HashSet<>(baseTotals.flags);
+        for (Jewel bj : bundle) {
+            for (String f : bj.flags) if (!StatIds.HAMMERING.equals(f)) flags.add(f);
+            for (Map.Entry<String, Double> e : bj.nums.entrySet()) {
+                if (StatIds.HAMMER_SIZE.equals(e.getKey()) && !in.hammer) continue;
+                nums.merge(e.getKey(), e.getValue(), Double::sum);
+            }
+        }
+        double s = 0;
+        for (NumGoal g : in.goals) {
+            if (g.target() <= 0) continue;
+            double v = nums.getOrDefault(g.stat(), 0.0);
+            if (g.jewelCap() > 0) v = Math.min(g.jewelCap(), v);
+            s += g.weight() * Math.min(1.0, (g.base() + v) / g.target());
+        }
+        boolean hasLooter = flags.contains(StatIds.LOOTER_AFFINITY);
+        boolean hasAllChests = flags.containsAll(CHEST_AFFINITIES);
+        for (String f : in.niceFlags) {
+            if (flags.contains(f)
+                    || (CHEST_AFFINITIES.contains(f) && hasLooter)
+                    || (StatIds.LOOTER_AFFINITY.equals(f) && hasAllChests)) {
+                s += 1.0;
+            }
+        }
+        return s;
+    }
+
     /**
      * Exact 4-bit bitmask DP finding the minimum-total-size set of distinct stored jewels and/or
      * individual chest-affinity crafts covering all missing chest affinities, breaking ties by
-     * fewer crafts, higher marginal secondary contribution, then fewer jewels, or null if impossible.
+     * fewer crafts, higher exact cumulative secondary score, then fewer jewels, or null if impossible.
      */
     private static List<Jewel> findChestBundle(Input in, Totals baseTotals, List<Jewel> locked, Set<String> currentFlags) {
         int needMask = 0;
@@ -876,7 +920,6 @@ public final class Solver {
             }
             if (mask == 0) continue;
             int isCraft = j.kind == Jewel.Kind.CRAFT ? 1 : 0;
-            double sec = secondaryContribution(j, in, baseTotals);
             for (int cur = states - 1; cur >= 0; cur--) {
                 if (dpSize[cur] == Integer.MAX_VALUE) continue;
                 int next = cur | mask;
@@ -893,21 +936,21 @@ public final class Solver {
                 }
                 int candSize = dpSize[cur] + j.size;
                 int candCrafts = dpCrafts[cur] + isCraft;
-                double candSec = dpSecondary[cur] + sec;
+                if (candSize > dpSize[next] || (candSize == dpSize[next] && candCrafts > dpCrafts[next])) continue;
                 int candLen = dpJewels[cur].size() + 1;
+                List<Jewel> list = new ArrayList<>(candLen);
+                list.addAll(dpJewels[cur]);
+                list.add(j);
+                double candSec = bundleSecondary(in, baseTotals, list);
                 boolean better = candSize < dpSize[next]
                         || (candSize == dpSize[next] && candCrafts < dpCrafts[next])
-                        || (candSize == dpSize[next] && candCrafts == dpCrafts[next]
-                        && (candSec > dpSecondary[next] + TOLERANCE
+                        || (candSec > dpSecondary[next] + TOLERANCE)
                         || (Math.abs(candSec - dpSecondary[next]) <= TOLERANCE
-                        && (dpJewels[next] == null || candLen < dpJewels[next].size()))));
+                        && (dpJewels[next] == null || candLen < dpJewels[next].size()));
                 if (better) {
                     dpSize[next] = candSize;
                     dpCrafts[next] = candCrafts;
                     dpSecondary[next] = candSec;
-                    List<Jewel> list = new ArrayList<>(candLen);
-                    list.addAll(dpJewels[cur]);
-                    list.add(j);
                     dpJewels[next] = list;
                 }
             }

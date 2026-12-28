@@ -796,5 +796,25 @@ class PackConfigTest {
         pc11.parseCrafts(recipes, prefixOnlyFlat, null, id -> id);
         assertTrue(pc11.numCrafts.isEmpty());
         assertFalse(pc11.problems.isEmpty());
+
+        // Inner raw.steps in slots.unique is rejected and recorded in problems
+        JsonObject uniqueGear = json("""
+                {"registry": {
+                  "the_vault:u_steps": {"item": "the_vault:jewel", "name": "Steps Jewel",
+                    "modifierIdentifiers": {"PREFIX": ["the_vault:steps_mod"]}}
+                }}
+                """);
+        JsonObject uniqueSlots = json("""
+                {"slots": {"unique": {
+                  "PREFIX": [
+                    {"raw": {"identifier": "the_vault:steps_mod", "attribute": "the_vault:mining_speed",
+                      "steps": {"bands": [{"fromLevel": 0, "min": 2.0, "max": 8.0}]}}}
+                  ]
+                }}}
+                """);
+        PackConfig pcUniqueSteps = new PackConfig();
+        pcUniqueSteps.parseUniques(uniqueGear, uniqueSlots, null, null);
+        assertTrue(pcUniqueSteps.uniques.get(0).nums().isEmpty());
+        assertTrue(pcUniqueSteps.problems.stream().anyMatch(p -> p.contains("steps/numbers")));
     }
 }

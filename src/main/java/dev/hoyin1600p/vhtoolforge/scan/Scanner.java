@@ -435,7 +435,7 @@ public final class Scanner {
         BlockPos freshPos = clickFresh ? lastClicked : null;
         if (kind == Source.Kind.CONTAINER && !scMenu && !sbScreen
                 && isEnderChest(screen, menu, mc.level, freshPos)) {
-            if (freshPos != null && mc.level != null
+            if (freshPos != null && mc.level != null && mc.getSingleplayerServer() != null
                     && mc.level.getBlockState(freshPos).getBlock() instanceof EnderChestBlock) {
                 addLegacyAlias(screen, canonicalChestKey(s.dimension, freshPos.getX(), freshPos.getY(), freshPos.getZ()));
             }
@@ -778,10 +778,19 @@ public final class Scanner {
     /** Returned by {@link #pullFromContainerSlot} when the slot existed but click dispatch failed. */
     public static final int CLICK_FAILED = -2;
 
+    /** Result of picking and left-clicking a container storage slot for a jewel. */
+    public record ContainerPull(int slot, String exactKey) {}
+
     /** Left-clicks the first storage slot matching {@code j} and returns its menu slot index, -1 if absent, or {@link #CLICK_FAILED}. */
     public static int pullFromContainerSlot(AbstractContainerScreen<?> acs, Jewel j) {
+        ContainerPull res = pullFromContainerResult(acs, j);
+        return res == null ? -1 : res.slot();
+    }
+
+    /** Left-clicks the first storage slot matching {@code j} and returns its menu slot index and exact SNBT key, or {@code null} if absent. */
+    public static ContainerPull pullFromContainerResult(AbstractContainerScreen<?> acs, Jewel j) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.gameMode == null || mc.player == null) return -1;
+        if (mc.gameMode == null || mc.player == null) return null;
         AbstractContainerMenu menu = acs.getMenu();
         String want = JewelReader.fingerprint(j);
         CompoundTag targetTag = JewelReader.parseTag(j);
@@ -791,8 +800,12 @@ public final class Scanner {
                 s -> isStorageSlot(menu, s) && s.mayPickup(mc.player)
                         && JewelReader.isJewel(s.getItem())
                         && want != null && want.equals(JewelReader.fingerprint(s.getItem())));
-        if (pick == null) return -1;
-        return clickSlot(acs, pick.index, 0, ClickType.PICKUP) ? pick.index : CLICK_FAILED;
+        if (pick == null) return null;
+        ItemStack st = pick.getItem();
+        String exactKey = JewelReader.isJewel(st) && st.getTag() != null ? st.getTag().toString() : "";
+        return clickSlot(acs, pick.index, 0, ClickType.PICKUP)
+                ? new ContainerPull(pick.index, exactKey)
+                : new ContainerPull(CLICK_FAILED, null);
     }
 
     /**
@@ -804,6 +817,7 @@ public final class Scanner {
         if (mc.player == null) return -1;
         for (Slot s : menuSlots(acs.getMenu())) {
             if (!Slots.isMainPlayerInventory(s)
+                    || !s.isActive()
                     || !s.getItem().isEmpty()
                     || !s.mayPlace(stack)
                     || !s.mayPickup(mc.player)

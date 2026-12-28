@@ -360,6 +360,10 @@ public final class PackConfig {
                             problems.add("gear_slots: raw is not an object");
                             continue;
                         }
+                        if (raw.has("steps") || raw.has("numbers")) {
+                            problems.add("gear_slots: unsupported steps/numbers raw entry in " + sec.getKey());
+                            continue;
+                        }
                         String id = optString(raw, "identifier");
                         if (id != null) defs.put(id, raw);
                     } else if (line.has("affix")) {
@@ -685,6 +689,9 @@ public final class PackConfig {
             JsonObject def = null;
             if (line.has("raw")) {
                 def = optObj(line, "raw");
+                if (def != null && (def.has("steps") || def.has("numbers"))) {
+                    problems.add("gear_slots: unsupported steps/numbers raw suffix entry");
+                }
             } else if (line.has("affix")) {
                 def = resolveAffixLine(line, affixMap);
                 if (def == null) {

@@ -222,6 +222,17 @@ public final class Collector {
         }
 
         @Override
+        public CollectEngine.Host.ContainerPull pullFromContainerKey(Jewel j) {
+            Scanner.ContainerPull res = Scanner.pullFromContainerResult(acs(), j);
+            if (res == null) return null;
+            if (res.slot() == Scanner.CLICK_FAILED) {
+                ENGINE.abortClickFailed();
+                return null;
+            }
+            return new CollectEngine.Host.ContainerPull(res.slot(), res.exactKey());
+        }
+
+        @Override
         public boolean pullFromNetwork(Jewel j) {
             return Scanner.pull(screen, j);
         }
