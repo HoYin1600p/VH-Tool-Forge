@@ -8,7 +8,8 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 authors="${mod_authors}"
-displayURL="https://www.curseforge.com/projects/1727412"
+displayURL="https://www.curseforge.com/minecraft/mc-mods/vh-tool-forge"
+updateJSONURL="https://raw.githubusercontent.com/HoYin1600p/VH-Tool-Forge/main/update.json"
 logoFile="logo.png"
 credits="Built for Vault Hunters players. Vault Hunters is by Iskall85 and the Vault Hunters team."
 description='''${mod_description}'''
@@ -33,3 +34,7 @@ description='''${mod_description}'''
     versionRange="[0,)"
     ordering="AFTER"
     side="CLIENT"
+
+[modproperties."${mod_id}"]
+    hoyinUpdateNotifier=true
+    hoyinUpdateName="VH Tool Forge"

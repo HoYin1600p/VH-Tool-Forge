@@ -21,5 +21,10 @@ public final class ModPaths {
         return FMLPaths.CONFIGDIR.get().resolve("the_vault");
     }
 
+    /** Client update-notifier preferences ({@code config/vhtoolforge/updates.json}). */
+    public static Path updatesConfigFile() {
+        return FMLPaths.CONFIGDIR.get().resolve("vhtoolforge/updates.json");
+    }
+
     private ModPaths() {}
 }

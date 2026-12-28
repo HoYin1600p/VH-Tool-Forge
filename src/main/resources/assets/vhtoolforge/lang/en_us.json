@@ -189,5 +189,18 @@
   "tooltip.vhtoolforge.unlock_plan": "Throw away the locked plan and plan again from what is in storage now.",
   "tooltip.vhtoolforge.scan": "Remember every jewel in this storage for VH Tool Forge",
   "tooltip.vhtoolforge.collect_no_backpack": "Choose a target backpack in the Tool Forge screen first",
-  "tooltip.vhtoolforge.collect": "Move this storage's planned jewels into %s (%s)"
+  "tooltip.vhtoolforge.collect": "Move this storage's planned jewels into %s (%s)",
+
+  "vhtoolforge.update.available": "%s Update Available",
+  "vhtoolforge.update.message": " - %s",
+  "vhtoolforge.update.download": " [Download on CurseForge]",
+  "vhtoolforge.update.download_tooltip": "Open the %s CurseForge page",
+
+  "message.vhtoolforge.updates.state_on": "ON",
+  "message.vhtoolforge.updates.state_off": "OFF",
+  "message.vhtoolforge.updates.filter_critical": "critical updates only",
+  "message.vhtoolforge.updates.filter_all": "all available updates",
+  "message.vhtoolforge.updates.status": "[VH Tool Forge] Update checks are %s. Showing %s.",
+  "message.vhtoolforge.updates.set_enabled": "[VH Tool Forge] Update checks are %s. Saved and applied immediately.",
+  "message.vhtoolforge.updates.set_filter": "[VH Tool Forge] Update notices now show %s. Saved and applied immediately."
 }

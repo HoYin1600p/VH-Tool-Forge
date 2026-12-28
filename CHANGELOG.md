@@ -4,6 +4,9 @@ All notable changes to VH Tool Forge are documented in this file.
 
 ## 1.1.0
 
+### Update Notifications
+- Added the client-only update notifier (`config/vhtoolforge/updates.json`, raw GitHub `update.json` manifest, coordinated main-menu row, fixed clickable CurseForge link, critical-only default filter, 5-launch critical / 10-launch normal chat reminder cadence, and `/vhtoolforge updates [status|on|off|critical|all]` client commands).
+
 ### Vault Hunters 4.0.4 Remastered & 3.22.4 Compatibility
 - Added support for Vault Hunters 4.0.4 (22.0.4) Remastered and 3rd Edition 3.22.4 lean jewels (including stacked lean jewel scanning, batched container deposits, and level-0 normalization via reflection with safe fallback on older jars).
 - Added support for `gear_catalogue/` pack layouts (`gear_slots.json`, `affixes.json`, `passthrough` sections, and `unique_effects.json`) while retaining fallback support for legacy `gear_modifiers/` configs.

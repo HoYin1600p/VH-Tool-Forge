@@ -1,5 +1,6 @@
 package dev.hoyin1600p.vhtoolforge.client;
 
+import dev.hoyin1600p.vhtoolforge.client.update.ToolForgeUpdateClient;
 import dev.hoyin1600p.vhtoolforge.collect.Collector;
 import dev.hoyin1600p.vhtoolforge.data.Store;
 import dev.hoyin1600p.vhtoolforge.gui.ForgeScreen;
@@ -35,6 +36,7 @@ public final class ClientEvents {
         Store.configureReparser(JewelReader::reparseFromSnbt);
         FMLJavaModLoadingContext.get().getModEventBus().addListener(ClientEvents::setup);
         MinecraftForge.EVENT_BUS.register(new ClientEvents());
+        ToolForgeUpdateClient.init();
     }
 
     private static void setup(FMLClientSetupEvent e) {

@@ -56,6 +56,7 @@ Install it on your **client only**. Servers don't need it.
 ## Good to know
 - Collecting works by performing the same clicks you would make yourself (individual extracts in AE2/RS, and batched deposits when identical container jewels share a stack). Some servers have rules about automated inventory actions, so check yours if you're unsure.
 - Your scans and settings are saved per world or server in `config/vhtoolforge/data/`.
+- Optional client-side update notifications check GitHub's manifest asynchronously and default to critical updates only (`config/vhtoolforge/updates.json`). Change anytime with `/vhtoolforge updates status|on|off|critical|all`. Critical reminders show every 5 eligible launches and normal reminders every 10, with a clickable CurseForge link. No automatic downloads.
 - The backpack must be in your main inventory or hotbar while collecting, with at least one empty slot kept free in your main inventory or hotbar for safe extraction/recovery.
 
 ## Feedback

@@ -44,6 +44,10 @@ Install on the **client only**.
 - The target backpack must be in your main inventory or hotbar while collecting, with at least one empty slot kept free in your main inventory or hotbar for safe extraction/recovery.
 - Collecting performs the same clicks you would make (individual extracts in AE2/RS, and batched deposits when identical container jewels share a stack). Check your server's rules on automated inventory actions if you are unsure.
 - Scans and settings are saved per world or server in `config/vhtoolforge/data/`.
+- **Update notifications (client-only).** On launch, VH Tool Forge asynchronously checks `update.json` on GitHub (bounded size, timeouts, fail-closed) and shows available updates on the main menu (coordinated with other HoYin1600p mods) and in chat with a fixed clickable CurseForge link. By default, only `[CRITICAL]` updates are shown; normal updates require opting in. Critical reminders appear every 5 eligible client launches and normal reminders every 10 (at most one increment and chat message per launch, only after reaching a playable world). Settings are stored in `config/vhtoolforge/updates.json` (`checkForUpdates`: `true`, `updateTypes`: `"CRITICAL"` or `"ALL"`). No auto-downloads or server changes happen.
+  - `/vhtoolforge updates` / `/vhtoolforge updates status`: show enabled state and active filter.
+  - `/vhtoolforge updates on` / `off`: enable or disable checks immediately.
+  - `/vhtoolforge updates critical` / `all`: show critical updates only (default) or all updates immediately.
 - The solver uses a bounded heuristic rather than exhaustive exponential search, caps numeric target scores at 100% (overshooting earns no extra score), prefers stored jewels over crafting for equivalent solutions, and scanning caps identical stacked entries at 64 copies per slot or grid entry.
 - On VH 4.0.4 / 3.22.4, Vault Hunters uses level-0 lean jewels, so the maximum jewel level filter only appears on legacy packs.
 
@@ -59,7 +63,7 @@ The mod jar is written to `build/libs/`. Nothing needs to be downloaded by hand:
 
 `./gradlew build` also runs the checks:
 
-- the unit tests (`CollectorTest`, `StoreTest`, `PackConfigTest`, `PlannerTest`, `SolverTest`, `StatIdsTest`, `ScannerTest`, `FormatTest`, `HitAreaTest`, `StorageButtonLayoutTest`);
+- the unit tests (`CollectorTest`, `StoreTest`, `PackConfigTest`, `PlannerTest`, `SolverTest`, `StatIdsTest`, `ScannerTest`, `FormatTest`, `HitAreaTest`, `StorageButtonLayoutTest`, and the `client.update` notifier tests);
 - `compileAgainstVaultHunters3`, which compiles the mod a second time against the newest regular (non-Remastered) Vault Hunters 3rd Edition file. The main build uses the Remastered line.
 
 To build against a jar that is not on CurseForge, such as a newer pack build, pass its path. This replaces only that dependency: `-Pvault_jar=path/to/the_vault-….jar` (and `-Pvault3_jar` for the Vault Hunters 3rd Edition check). The same works with `-Pae2_jar`, `-Prs_jar` and `-Pjei_jar`.
