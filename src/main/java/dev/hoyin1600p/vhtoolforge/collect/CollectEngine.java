@@ -515,6 +515,18 @@ public final class CollectEngine {
             stop(StopReason.SAME_BACKPACK);
             return;
         }
+        resetPullState();
+        boolean ok = dispatchPull();
+        if (!running) return;
+        if (!ok) {
+            skipMissing();
+            return;
+        }
+        trackPendingSwapIfSameFingerprint();
+        enter(Phase.WAIT_CURSOR, TIMEOUT);
+    }
+
+    private void resetPullState() {
         pulledSlot = -1;
         tempSlot = -1;
         tempSlotLabel = null;
@@ -526,32 +538,29 @@ public final class CollectEngine {
         depositBpSlot = -1;
         swapRestoreAttempted = false;
         depositing.clear();
+    }
 
-        boolean ok;
+    private boolean dispatchPull() {
         if (host.isContainerSource()) {
             ContainerPull cp = host.pullFromContainerKey(current);
-            if (cp != null && cp.slot() >= 0) {
-                pulledSlot = cp.slot();
-                ok = true;
-                dispatchedExactKey = (cp.exactKey() != null && !cp.exactKey().isEmpty()) ? cp.exactKey() : null;
-            } else {
+            if (cp == null || cp.slot() < 0) {
                 pulledSlot = -1;
-                ok = false;
+                return false;
             }
-        } else {
-            String key = host.pullFromNetworkKey(current);
-            ok = key != null;
-            dispatchedExactKey = (ok && !key.isEmpty()) ? key : null;
+            pulledSlot = cp.slot();
+            dispatchedExactKey = (cp.exactKey() != null && !cp.exactKey().isEmpty()) ? cp.exactKey() : null;
+            return true;
         }
-        if (!running) return;
-        if (!ok) {
-            skipMissing();
-            return;
-        }
-        // If current shares lastCommittedFingerprint, SETTLE_BEFORE_PULL already waited out
-        // confirmTicks with cursor empty, so clear lastCommittedBatch once the pull succeeded.
-        // Retain a separate pendingSwapCheck through WAIT_CURSOR for both container and network
-        // sources so a delayed exact backpack swap arriving after dispatch is caught and restored.
+        String key = host.pullFromNetworkKey(current);
+        if (key == null) return false;
+        dispatchedExactKey = key.isEmpty() ? null : key;
+        return true;
+    }
+
+    private void trackPendingSwapIfSameFingerprint() {
+        // SETTLE_BEFORE_PULL already waited out confirmTicks with cursor empty, so clear
+        // lastCommittedBatch once the pull succeeded, retaining pendingSwapCheck through
+        // WAIT_CURSOR so delayed exact backpack swaps are still caught and restored.
         if (!lastCommittedBatch.isEmpty()
                 && lastCommittedFingerprint != null
                 && current != null
@@ -563,7 +572,6 @@ public final class CollectEngine {
             pendingSwapBpSlot = lastDepositBpSlot;
             clearLastCommitted();
         }
-        enter(Phase.WAIT_CURSOR, TIMEOUT);
     }
 
     private void waitCursor() {
@@ -571,19 +579,42 @@ public final class CollectEngine {
             if (--timer <= 0) skipMissing();
             return;
         }
+        if (checkLateSwapOrBounceBack()) return;
+        clearLastCommitted();
+        clearPendingSwap();
+
+        List<Jewel> matched = plannedMatches();
+        if (matched.isEmpty()) {
+            handleUnplannedCursor();
+            return;
+        }
+        String fp = host.cursorFingerprint();
+        String exact = host.cursorExactKey();
+        int count = host.cursorCount();
+        if (fp == null || count <= 0) {
+            stop(StopReason.CURSOR_TAMPERED);
+            return;
+        }
+        if (count > matched.size() && pulledSlot < 0) {
+            handleUnplannedCursor();
+            return;
+        }
+        reserveAndPrepareDeposit(matched, fp, exact, count);
+    }
+
+    private boolean checkLateSwapOrBounceBack() {
         if (isLateSwapOnBackpack()) {
             startRestoreVerify(lastDepositBpSlot, lastCommittedFingerprint, lastCommittedExactKey,
                     lastCommittedBatch.size(), true, false);
-            return;
+            return true;
         }
         if (isPendingSwapOnBackpack()) {
             startRestoreVerify(pendingSwapBpSlot, pendingSwapFingerprint, pendingSwapExactKey,
                     pendingSwapBatch.size(), true, true);
-            return;
+            return true;
         }
-        // On same-fingerprint network pulls, compare pendingSwapExactKey against the entry
-        // actually dispatched (dispatchedExactKey), so legitimate fingerprint-fallback pulls
-        // (e.g. X1/X2 both pulling lean variant Y) are accepted without false rollbacks.
+        // Compare pendingSwapExactKey against dispatchedExactKey so legitimate fingerprint-fallback
+        // pulls (e.g. X1/X2 both pulling lean variant Y) are accepted without false rollbacks.
         String expectedArrivedKey = dispatchedExactKey != null ? dispatchedExactKey : host.exactKeyOf(current);
         if (!pendingSwapBatch.isEmpty()
                 && pendingSwapFingerprint != null
@@ -595,47 +626,26 @@ public final class CollectEngine {
                 && !pendingSwapExactKey.equals(expectedArrivedKey)) {
             rollbackPendingSwap(Math.min(pendingSwapBatch.size(), Math.max(1, host.cursorCount())));
             stop(StopReason.BACKPACK_FULL);
-            return;
+            return true;
         }
-        // Different-fingerprint pulls keep lastCommittedBatch through WAIT_CURSOR, so any arrival
-        // matching lastCommittedFingerprint AND lastCommittedExactKey is a late bounce-back.
         if (matchesLastCommittedExact()) {
             rollbackLastCommitted(Math.min(lastCommittedBatch.size(), Math.max(1, host.cursorCount())));
             stop(StopReason.BACKPACK_FULL);
-            return;
+            return true;
         }
+        return false;
+    }
 
-        clearLastCommitted();
-        clearPendingSwap();
-
-        List<Jewel> matched = plannedMatches();
-        if (matched.isEmpty()) {
-            host.onMismatch(current);
-            if (host.isCursorJewel() && host.putBackToNetwork()) {
-                enter(Phase.PUT_BACK, TIMEOUT);
-            } else {
-                stop(StopReason.UNPLANNED);
-            }
-            return;
+    private void handleUnplannedCursor() {
+        host.onMismatch(current);
+        if (host.isCursorJewel() && host.putBackToNetwork()) {
+            enter(Phase.PUT_BACK, TIMEOUT);
+        } else {
+            stop(StopReason.UNPLANNED);
         }
+    }
 
-        String fp = host.cursorFingerprint();
-        String exact = host.cursorExactKey();
-        int count = host.cursorCount();
-        if (fp == null || count <= 0) {
-            stop(StopReason.CURSOR_TAMPERED);
-            return;
-        }
-        if (count > matched.size() && pulledSlot < 0) {
-            host.onMismatch(current);
-            if (host.isCursorJewel() && host.putBackToNetwork()) {
-                enter(Phase.PUT_BACK, TIMEOUT);
-            } else {
-                stop(StopReason.UNPLANNED);
-            }
-            return;
-        }
-
+    private void reserveAndPrepareDeposit(List<Jewel> matched, String fp, String exact, int count) {
         boolean matchedCurrent = matched.contains(current);
         for (Jewel m : matched) {
             if (m != current) queue.remove(m);
@@ -649,30 +659,28 @@ public final class CollectEngine {
         expectedExactKey = exact;
         expectedCount = count;
 
-        int have = expectedCount;
         int want = depositing.size();
-        if (have <= want) {
+        if (count <= want) {
             enter(Phase.DEPOSIT, GAP);
-        } else {
-            if (!host.hasSafeSpaceFor(current)) {
-                abortNoSafeSpaceHoldingJewel();
+            return;
+        }
+        if (!host.hasSafeSpaceFor(current)) {
+            abortNoSafeSpaceHoldingJewel();
+            return;
+        }
+        int excess = count - want;
+        if (excess > want + 2 && host.hasTwoEmptyMainSlots()) {
+            tempSlot = host.findTempSlot(want, pulledSlot, host.backpackSlot());
+            if (tempSlot >= 0) {
+                tempSlotLabel = host.slotLabel(tempSlot);
+                targetDropCount = excess;
+                tempParkedCount = 0;
+                enter(Phase.SPLIT_DROP, GAP);
                 return;
             }
-            int bpSlot = host.backpackSlot();
-            int excess = have - want;
-            if (excess > want + 2 && host.hasTwoEmptyMainSlots()) {
-                tempSlot = host.findTempSlot(want, pulledSlot, bpSlot);
-                if (tempSlot >= 0) {
-                    tempSlotLabel = host.slotLabel(tempSlot);
-                    targetDropCount = have - want;
-                    tempParkedCount = 0;
-                    enter(Phase.SPLIT_DROP, GAP);
-                    return;
-                }
-            }
-            targetDropCount = want;
-            enter(Phase.RETURN_EXCESS, GAP);
         }
+        targetDropCount = want;
+        enter(Phase.RETURN_EXCESS, GAP);
     }
 
     private void returnExcess() {

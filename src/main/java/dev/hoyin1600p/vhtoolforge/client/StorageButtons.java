@@ -14,9 +14,7 @@ import dev.hoyin1600p.vhtoolforge.util.Text;
 import dev.hoyin1600p.vhtoolforge.util.Toast;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.Rect2i;
@@ -25,7 +23,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.TextComponent;
 import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.util.FormattedCharSequence;
-import net.minecraft.world.inventory.Slot;
 import net.minecraftforge.client.event.ScreenEvent;
 
 import java.lang.ref.WeakReference;
@@ -39,19 +36,17 @@ import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 
+import static dev.hoyin1600p.vhtoolforge.client.StorageButtonLayout.COMPACT_WIDTH;
+import static dev.hoyin1600p.vhtoolforge.client.StorageButtonLayout.GAP;
+import static dev.hoyin1600p.vhtoolforge.client.StorageButtonLayout.HEIGHT;
+import static dev.hoyin1600p.vhtoolforge.client.StorageButtonLayout.MARGIN;
+import static dev.hoyin1600p.vhtoolforge.client.StorageButtonLayout.WIDTH;
+
 /**
  * The Scan and Collect buttons, stacked beside a storage screen (right side, or left when there is no room),
  * and the status line drawn under them.
  */
 public final class StorageButtons {
-    private static final int WIDTH = 90;
-    private static final int COMPACT_WIDTH = 22;
-    private static final int HEIGHT = 20;
-    private static final int GAP = 2;
-    private static final int MARGIN = 4;
-    /** Widgets and slots this far past the panel's own edge still count as part of it (side tabs, cell columns). */
-    private static final int ATTACHED_REACH = 80;
-
     /** Where the buttons went on each open screen, for the status line and for JEI's exclusion areas. */
     private static final Map<Screen, Rect2i> PLACED = new WeakHashMap<>();
     private static final Set<Class<?>> LOGGED_SKIPPED = Collections.synchronizedSet(new HashSet<>());
@@ -78,9 +73,9 @@ public final class StorageButtons {
             lastScreen = new WeakReference<>(screen);
         }
         boolean compact = false;
-        Rect2i area = place(acs, e.getListenersList(), WIDTH);
+        Rect2i area = StorageButtonLayout.place(acs, e.getListenersList(), WIDTH);
         if (area == null) {
-            area = place(acs, e.getListenersList(), COMPACT_WIDTH);
+            area = StorageButtonLayout.place(acs, e.getListenersList(), COMPACT_WIDTH);
             compact = area != null;
         }
         if (area == null) {
@@ -150,8 +145,7 @@ public final class StorageButtons {
 
     /** Advances any pending async plan started from Collect and updates button state. */
     public static void tick() {
-        Minecraft mc = Minecraft.getInstance();
-        Screen current = mc.screen;
+        Screen current = Minecraft.getInstance().screen;
         if (lastScreen.get() != null && lastScreen.get() != current) {
             clearSwallowed();
             lastScreen = new WeakReference<>(current);
@@ -161,8 +155,8 @@ public final class StorageButtons {
         }
         Button scan = activeScanButton.get();
         if (scan != null) scan.active = !Collector.running() && pendingSolve == null;
-
         if (pendingSolve == null) return;
+
         Screen targetScreen = pendingScreen.get();
         if (current != targetScreen || !(targetScreen instanceof AbstractContainerScreen<?> acs)
                 || Store.get() != pendingStore || Collector.running()) {
@@ -170,8 +164,10 @@ public final class StorageButtons {
             if (scan != null) scan.active = !Collector.running();
             return;
         }
-        if (!pendingSolve.isDone()) return;
+        if (pendingSolve.isDone()) handleFinishedSolve(targetScreen, acs, scan);
+    }
 
+    private static void handleFinishedSolve(Screen targetScreen, AbstractContainerScreen<?> acs, Button scan) {
         Solver.Result r;
         Store expectedStore = pendingStore;
         Settings snap = pendingSettings;
@@ -192,11 +188,13 @@ public final class StorageButtons {
         }
         clearPendingSolve();
         if (scan != null) scan.active = !Collector.running();
+        applyFinishedPlan(targetScreen, acs, expectedStore, snap, rev, r);
+    }
 
+    private static void applyFinishedPlan(Screen targetScreen, AbstractContainerScreen<?> acs,
+                                          Store expectedStore, Settings snap, long rev, Solver.Result r) {
         Store store = Store.get();
-        if (store != expectedStore || Collector.running() || store.revision() != rev) {
-            return;
-        }
+        if (store != expectedStore || Collector.running() || store.revision() != rev) return;
         if (store.plan != null) {
             if (!store.isPlanOwnedBy(Store.activePlayerUuid())) {
                 Toast.show(I18n.get(foreignPlanKey(store)));
@@ -205,44 +203,54 @@ public final class StorageButtons {
             startCollector(targetScreen);
             return;
         }
+        if (!validateCollectPreconditions(targetScreen, acs, store)) return;
+        if (!validateSolvedPlan(snap, r)) return;
+        store.lockPlan(r.selected);
+        startCollector(targetScreen);
+    }
+
+    private static boolean validateCollectPreconditions(Screen screen, AbstractContainerScreen<?> acs, Store store) {
         Backpacks.Found bp = Backpacks.chosen(store.settings);
         if (bp == null) {
             Toast.show(I18n.get("message.vhtoolforge.no_backpack"));
-            return;
+            return false;
         }
-        if (Collector.isOpenBackpackTarget(targetScreen, bp)) {
+        if (Collector.isOpenBackpackTarget(screen, bp)) {
             Toast.show(I18n.get("message.vhtoolforge.stopped_same_backpack"));
-            return;
+            return false;
         }
         if (!acs.getMenu().getCarried().isEmpty()) {
             Toast.show(I18n.get("message.vhtoolforge.empty_cursor"));
-            return;
+            return false;
         }
+        return true;
+    }
+
+    private static boolean validateSolvedPlan(Settings snap, Solver.Result r) {
         if (r == null || r.selected.isEmpty()) {
             Toast.show(I18n.get("message.vhtoolforge.plan_empty"));
-            return;
+            return false;
         }
         if (r.over) {
             Toast.show(I18n.get("message.vhtoolforge.plan_over_capacity"));
-            return;
+            return false;
         }
         if (!r.missing.isEmpty()) {
             Toast.show(I18n.get("tooltip.vhtoolforge.lock_missing_flags"));
-            return;
+            return false;
         }
         try {
             ToolStacks.BuildResult built = ToolStacks.builtChecked(snap, r.selected, true);
             if (built.refused() > 0) {
                 Toast.show(I18n.get("message.vhtoolforge.plan_refused", built.refused()));
-                return;
+                return false;
             }
         } catch (Exception | LinkageError e) {
             VHToolForge.LOG.error("Collect preview validation failed", e);
             Toast.show(SolveRunner.describeError(e));
-            return;
+            return false;
         }
-        store.lockPlan(r.selected);
-        startCollector(targetScreen);
+        return true;
     }
 
     private static void clearPendingSolve() {
@@ -267,126 +275,6 @@ public final class StorageButtons {
         if (!st.isEmpty()) Toast.show(st);
     }
 
-    /** The column the two buttons occupy: right of the panel and anything attached to it, else left, else clear of slots, or null. */
-    private static Rect2i place(AbstractContainerScreen<?> acs, List<GuiEventListener> listeners, int width) {
-        int left = acs.getGuiLeft();
-        int top = acs.getGuiTop();
-        int right = left + acs.getXSize();
-        int bottom = top + acs.getYSize();
-        int panelLeft = left, panelRight = right, panelBottom = bottom;
-        for (Slot slot : acs.getMenu().slots) {
-            if (!slot.isActive()) continue;
-            int sx = left + slot.x;
-            int sy = top + slot.y;
-            if (sx + 18 > panelRight && sx < right + ATTACHED_REACH) panelRight = sx + 18;
-            if (sx - 1 < panelLeft && sx > left - ATTACHED_REACH) panelLeft = sx - 1;
-            if (sy + 18 > panelBottom) panelBottom = sy + 18;
-        }
-        for (GuiEventListener l : listeners) {
-            if (!(l instanceof AbstractWidget w)) continue;
-            int wr = w.x + w.getWidth();
-            if (wr > panelRight && w.x < right + ATTACHED_REACH) panelRight = wr;
-            if (w.x < panelLeft && wr > left - ATTACHED_REACH) panelLeft = w.x;
-        }
-        int columnHeight = HEIGHT * 2 + GAP;
-        int above = top - columnHeight - GAP;
-        List<Rect2i> candidates = new ArrayList<>();
-        if (isSophisticated(acs) && above >= 2 && right + MARGIN + width <= acs.width - 2) {
-            Rect2i soph = new Rect2i(right + MARGIN, above, width, columnHeight);
-            if (countOverlappingSlots(acs, left, top, soph) == 0) {
-                if (widgetOverlapArea(listeners, soph) == 0) return soph;
-                candidates.add(soph);
-            }
-        }
-        int y = clampY(top, acs.height, columnHeight);
-        if (panelRight + MARGIN + width <= acs.width - 2) {
-            Rect2i rightSide = new Rect2i(panelRight + MARGIN, y, width, columnHeight);
-            if (countOverlappingSlots(acs, left, top, rightSide) == 0) {
-                if (widgetOverlapArea(listeners, rightSide) == 0) return rightSide;
-                candidates.add(rightSide);
-            }
-        }
-        if (panelLeft - MARGIN - width >= 2) {
-            Rect2i leftSide = new Rect2i(panelLeft - MARGIN - width, y, width, columnHeight);
-            if (countOverlappingSlots(acs, left, top, leftSide) == 0) {
-                if (widgetOverlapArea(listeners, leftSide) == 0) return leftSide;
-                candidates.add(leftSide);
-            }
-        }
-
-        int clampedLeft = clampX(left, acs.width, width);
-        int rightEdge = clampX(acs.width - 2 - width, acs.width, width);
-        int leftEdge = 2;
-        int bottomEdge = clampY(acs.height - 2 - columnHeight, acs.height, columnHeight);
-        if (above >= 2) candidates.add(new Rect2i(clampedLeft, above, width, columnHeight));
-        if (panelBottom + GAP + columnHeight <= acs.height - 2) {
-            candidates.add(new Rect2i(clampedLeft, panelBottom + GAP, width, columnHeight));
-        }
-        candidates.add(new Rect2i(rightEdge, y, width, columnHeight));
-        candidates.add(new Rect2i(leftEdge, y, width, columnHeight));
-        candidates.add(new Rect2i(rightEdge, bottomEdge, width, columnHeight));
-        candidates.add(new Rect2i(leftEdge, bottomEdge, width, columnHeight));
-
-        Rect2i best = null;
-        int bestWidgetArea = Integer.MAX_VALUE;
-        int bestPanelArea = Integer.MAX_VALUE;
-        Rect2i panelRect = new Rect2i(panelLeft, top, panelRight - panelLeft, panelBottom - top);
-        for (Rect2i c : candidates) {
-            if (countOverlappingSlots(acs, left, top, c) > 0) continue;
-            int wArea = widgetOverlapArea(listeners, c);
-            int pArea = overlapArea(c, panelRect);
-            if (wArea < bestWidgetArea || (wArea == bestWidgetArea && pArea < bestPanelArea)) {
-                best = c;
-                bestWidgetArea = wArea;
-                bestPanelArea = pArea;
-                if (wArea == 0 && pArea == 0) break;
-            }
-        }
-        return best;
-    }
-
-    private static int widgetOverlapArea(List<GuiEventListener> listeners, Rect2i area) {
-        int total = 0;
-        for (GuiEventListener l : listeners) {
-            if (!(l instanceof AbstractWidget w) || !w.visible) continue;
-            if (w.getWidth() <= 0 || w.getHeight() <= 0) continue;
-            total += overlapArea(area, new Rect2i(w.x, w.y, w.getWidth(), w.getHeight()));
-        }
-        return total;
-    }
-
-    private static int clampX(int x, int screenW, int width) {
-        return Math.max(2, Math.min(x, Math.max(2, screenW - 2 - width)));
-    }
-
-    private static int clampY(int y, int screenH, int columnH) {
-        return Math.max(2, Math.min(y, Math.max(2, screenH - 2 - columnH)));
-    }
-
-    private static int countOverlappingSlots(AbstractContainerScreen<?> acs, int left, int top, Rect2i area) {
-        int hits = 0;
-        for (Slot slot : acs.getMenu().slots) {
-            if (!slot.isActive()) continue;
-            Rect2i sr = new Rect2i(left + slot.x - 1, top + slot.y - 1, 18, 18);
-            if (overlapArea(area, sr) > 0) hits++;
-        }
-        return hits;
-    }
-
-    private static int overlapArea(Rect2i a, Rect2i b) {
-        int ox = Math.min(a.getX() + a.getWidth(), b.getX() + b.getWidth()) - Math.max(a.getX(), b.getX());
-        int oy = Math.min(a.getY() + a.getHeight(), b.getY() + b.getHeight()) - Math.max(a.getY(), b.getY());
-        return ox > 0 && oy > 0 ? ox * oy : 0;
-    }
-
-    /** Sophisticated Backpacks / Storage screens (all built on Sophisticated Core's storage screen). */
-    private static boolean isSophisticated(Screen screen) {
-        for (Class<?> c = screen.getClass(); c != null; c = c.getSuperclass()) {
-            if (c.getName().startsWith("net.p3pp3rf1y.sophisticatedcore.")) return true;
-        }
-        return false;
-    }
-
     /** Screen areas the buttons cover on the given screen, so item-list overlays can keep clear of them. */
     public static List<Rect2i> areas(Screen screen) {
         Rect2i r = PLACED.get(screen);
@@ -396,114 +284,89 @@ public final class StorageButtons {
 
     private static Button scanButton(Screen screen, int x, int y, int width, boolean compact) {
         String label = compact ? "S" : I18n.get("gui.vhtoolforge.storage.scan");
-        return new Button(x, y, width, HEIGHT, new TextComponent(label), b -> {
-            if (Collector.running()) {
-                if (!Collector.status().isEmpty()) Toast.show(Collector.status());
-                return;
-            }
-            if (pendingSolve != null) {
-                Toast.show(I18n.get("message.vhtoolforge.planning"));
-                return;
-            }
-            int n = Scanner.scan(screen);
-            String msg = n < 0 ? I18n.get("message.vhtoolforge.nothing_to_scan")
-                    : I18n.get("message.vhtoolforge.scanned", n, Text.jewels(n));
-            String notice = Scanner.consumeScanNotice();
-            if (notice != null && !notice.isBlank()) msg = msg + " " + notice;
-            Toast.show(msg);
-        }, (b, pose, mx, my) -> screen.renderTooltip(pose, new TranslatableComponent("tooltip.vhtoolforge.scan"), mx, my)) {
-            @Override
-            public boolean mouseClicked(double mx, double my, int btn) {
-                if (!this.visible || mx < this.x || mx >= this.x + this.getWidth()
-                        || my < this.y || my >= this.y + this.getHeight()) {
-                    return false;
-                }
-                markSwallowed(screen, btn);
-                if (this.active && btn == 0) return super.mouseClicked(mx, my, btn);
-                return true;
-            }
-        };
+        return new SwallowingButton(screen, x, y, width, HEIGHT, label, b -> onScanPressed(screen),
+                (b, pose, mx, my) -> screen.renderTooltip(pose, new TranslatableComponent("tooltip.vhtoolforge.scan"), mx, my),
+                null);
+    }
+
+    private static void onScanPressed(Screen screen) {
+        if (Collector.running()) {
+            if (!Collector.status().isEmpty()) Toast.show(Collector.status());
+            return;
+        }
+        if (pendingSolve != null) {
+            Toast.show(I18n.get("message.vhtoolforge.planning"));
+            return;
+        }
+        int n = Scanner.scan(screen);
+        String msg = n < 0 ? I18n.get("message.vhtoolforge.nothing_to_scan")
+                : I18n.get("message.vhtoolforge.scanned", n, Text.jewels(n));
+        String notice = Scanner.consumeScanNotice();
+        if (notice != null && !notice.isBlank()) msg = msg + " " + notice;
+        Toast.show(msg);
     }
 
     private static Button collectButton(Screen screen, int x, int y, int width, boolean compact) {
         String label = compact ? "C" : I18n.get("gui.vhtoolforge.storage.collect");
-        return new Button(x, y, width, HEIGHT, new TextComponent(label), b -> {
-            if (Collector.running()) {
-                if (!Collector.status().isEmpty()) Toast.show(Collector.status());
-                return;
-            }
-            if (pendingSolve != null) {
-                Toast.show(I18n.get("message.vhtoolforge.planning"));
-                return;
-            }
-            Store store = Store.get();
-            if (store.plan == null) {
-                if (Scanner.sourceFor(screen) == null || !(screen instanceof AbstractContainerScreen<?> acs)) {
-                    Toast.show(I18n.get("message.vhtoolforge.not_a_storage"));
-                    return;
-                }
-                Backpacks.Found bp = Backpacks.chosen(store.settings);
-                if (bp == null) {
-                    Toast.show(I18n.get("message.vhtoolforge.no_backpack"));
-                    return;
-                }
-                if (Collector.isOpenBackpackTarget(screen, bp)) {
-                    Toast.show(I18n.get("message.vhtoolforge.stopped_same_backpack"));
-                    return;
-                }
-                if (!acs.getMenu().getCarried().isEmpty()) {
-                    Toast.show(I18n.get("message.vhtoolforge.empty_cursor"));
-                    return;
-                }
-                try {
-                    Settings snap = SolveRunner.snapshot(store.settings);
-                    Solver.Input in = Planner.input(store);
-                    pendingScreen = new WeakReference<>(screen);
-                    pendingStore = store;
-                    pendingSettings = snap;
-                    pendingRevision = store.revision();
-                    pendingSolve = SolveRunner.runAsync(in);
-                    Button scan = activeScanButton.get();
-                    if (scan != null) scan.active = false;
-                    Toast.show(I18n.get("message.vhtoolforge.planning"));
-                } catch (Exception | LinkageError ex) {
-                    VHToolForge.LOG.error("Collect planner failed to start", ex);
-                    clearPendingSolve();
-                    Toast.show(SolveRunner.describeError(ex));
-                }
-                return;
-            }
-            if (store.plan != null && !store.isPlanOwnedBy(Store.activePlayerUuid())) {
-                Toast.show(I18n.get(foreignPlanKey(store)));
-                return;
-            }
-            startCollector(screen);
-        }, (b, pose, mx, my) -> screen.renderTooltip(pose, new TextComponent(collectHint()), mx, my)) {
-            @Override
-            public boolean mouseClicked(double mx, double my, int btn) {
-                if (!this.visible || mx < this.x || mx >= this.x + this.getWidth()
-                        || my < this.y || my >= this.y + this.getHeight()) {
-                    return false;
-                }
-                markSwallowed(screen, btn);
-                if (this.active && btn == 0) return super.mouseClicked(mx, my, btn);
-                return true;
-            }
+        return new SwallowingButton(screen, x, y, width, HEIGHT, label, b -> onCollectPressed(screen),
+                (b, pose, mx, my) -> screen.renderTooltip(pose, new TextComponent(collectHint()), mx, my),
+                () -> collectMessage(screen, compact));
+    }
 
-            @Override
-            public Component getMessage() {
-                boolean busy = (pendingSolve != null && pendingScreen.get() == screen) || Collector.running();
-                if (compact) {
-                    return new TextComponent(busy ? "…" : "C");
-                }
-                if (pendingSolve != null && pendingScreen.get() == screen) {
-                    return new TextComponent(I18n.get("gui.vhtoolforge.storage.collecting"));
-                }
-                int n = Collector.pending(screen);
-                return new TextComponent(Collector.running() ? I18n.get("gui.vhtoolforge.storage.collecting")
-                        : I18n.get("gui.vhtoolforge.storage.collect_count", n));
-            }
-        };
+    private static void onCollectPressed(Screen screen) {
+        if (Collector.running()) {
+            if (!Collector.status().isEmpty()) Toast.show(Collector.status());
+            return;
+        }
+        if (pendingSolve != null) {
+            Toast.show(I18n.get("message.vhtoolforge.planning"));
+            return;
+        }
+        Store store = Store.get();
+        if (store.plan == null) {
+            launchAsyncCollectPlan(screen, store);
+            return;
+        }
+        if (!store.isPlanOwnedBy(Store.activePlayerUuid())) {
+            Toast.show(I18n.get(foreignPlanKey(store)));
+            return;
+        }
+        startCollector(screen);
+    }
+
+    private static void launchAsyncCollectPlan(Screen screen, Store store) {
+        if (Scanner.sourceFor(screen) == null || !(screen instanceof AbstractContainerScreen<?> acs)) {
+            Toast.show(I18n.get("message.vhtoolforge.not_a_storage"));
+            return;
+        }
+        if (!validateCollectPreconditions(screen, acs, store)) return;
+        try {
+            Settings snap = SolveRunner.snapshot(store.settings);
+            Solver.Input in = Planner.input(store);
+            pendingScreen = new WeakReference<>(screen);
+            pendingStore = store;
+            pendingSettings = snap;
+            pendingRevision = store.revision();
+            pendingSolve = SolveRunner.runAsync(in);
+            Button scan = activeScanButton.get();
+            if (scan != null) scan.active = false;
+            Toast.show(I18n.get("message.vhtoolforge.planning"));
+        } catch (Exception | LinkageError ex) {
+            VHToolForge.LOG.error("Collect planner failed to start", ex);
+            clearPendingSolve();
+            Toast.show(SolveRunner.describeError(ex));
+        }
+    }
+
+    private static Component collectMessage(Screen screen, boolean compact) {
+        boolean busy = (pendingSolve != null && pendingScreen.get() == screen) || Collector.running();
+        if (compact) return new TextComponent(busy ? "…" : "C");
+        if (pendingSolve != null && pendingScreen.get() == screen) {
+            return new TextComponent(I18n.get("gui.vhtoolforge.storage.collecting"));
+        }
+        int n = Collector.pending(screen);
+        return new TextComponent(Collector.running() ? I18n.get("gui.vhtoolforge.storage.collecting")
+                : I18n.get("gui.vhtoolforge.storage.collect_count", n));
     }
 
     private static String collectHint() {
