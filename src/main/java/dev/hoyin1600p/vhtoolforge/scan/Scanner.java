@@ -193,7 +193,7 @@ public final class Scanner {
                     VHToolForge.LOG.warn("Sophisticated native click failed at slot {}; not replaying via vanilla", slotIndex, e.getCause());
                     return false;
                 } catch (IllegalAccessException | IllegalArgumentException | LinkageError e) {
-                    VHToolForge.LOG.debug("Sophisticated native click inaccessible: {}", e.toString());
+                    VHToolForge.LOG.debug("Sophisticated native click inaccessible", e);
                 }
             }
             if (menuSlots(menu).size() != menu.slots.size()) {
@@ -703,7 +703,7 @@ public final class Scanner {
             VHToolForge.LOG.info("{} ({})", lastScanNotice, duplicateNetworks);
         } else if (src.key.endsWith("@handheld")) {
             lastScanNotice = I18n.get("message.vhtoolforge.scan_ambiguous_handheld");
-            VHToolForge.LOG.warn("{}", lastScanNotice);
+            VHToolForge.LOG.warn("Scan notice for {}: {}", src.key, lastScanNotice);
         }
 
         store.replaceSourceKeys(src, found, aliases, forceDisabled);

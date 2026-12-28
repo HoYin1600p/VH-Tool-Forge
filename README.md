@@ -22,7 +22,7 @@ Nothing is installed on the server and no OP or commands are needed, so it works
   - Optionally allow crafting missing jewels (Soulbound or fixed-value stats) at the Tool Station when storage falls short (stored jewels are always preferred over crafting for equivalent solutions).
 - **See the result first.** Must-haves are covered before anything else, from storage or by reserving room to craft one. The rest of the capacity goes to your targets by priority using a bounded greedy-and-local-search heuristic (from multiple starting orders); exceeding a target earns no extra score, so capacity isn't wasted overshooting.
   - **As Entered** and **As Built** previews show real Vault Hunters tooltips. As Built uses Vault Hunters' own jewel application code.
-- **Collect it.** Choose a Sophisticated Backpack, open each storage and press **Collect**. Identical container jewels may be deposited in batches while AE2/RS extraction requests individual copies, and collected jewels are ticked off on the Plan tab (handling stacked lean jewels; scanning counts at most `MAX_COPIES_PER_ENTRY` = 64 copies per identical stack or grid entry).
+- **Collect it.** Choose a Sophisticated Backpack, open each storage and press **Collect**. Identical container jewels may be deposited in batches while AE2/RS extraction requests individual copies, and collected jewels are ticked off on the Plan tab (handling stacked lean jewels; scanning counts at most 64 copies per identical stack or grid entry).
 - **Follows your pack.** Tool tiers, unique jewels and Tool Station recipes are read from the pack's own `config/the_vault` files (supporting both VH 4.0.4+ / 3.22.x `gear_catalogue/` and legacy layouts).
 
 ## Requirements
@@ -44,7 +44,7 @@ Install on the **client only**.
 - The target backpack must be in your main inventory or hotbar while collecting, with at least one empty slot kept free in your main inventory or hotbar for safe extraction/recovery.
 - Collecting performs the same clicks you would make (individual extracts in AE2/RS, and batched deposits when identical container jewels share a stack). Check your server's rules on automated inventory actions if you are unsure.
 - Scans and settings are saved per world or server in `config/vhtoolforge/data/`.
-- The solver uses a bounded heuristic rather than exhaustive exponential search, caps numeric target scores at 100% (overshooting earns no extra score), prefers stored jewels over crafting for equivalent solutions, and scanning caps identical stacked entries at `MAX_COPIES_PER_ENTRY` (64) copies per slot or grid entry.
+- The solver uses a bounded heuristic rather than exhaustive exponential search, caps numeric target scores at 100% (overshooting earns no extra score), prefers stored jewels over crafting for equivalent solutions, and scanning caps identical stacked entries at 64 copies per slot or grid entry.
 - On VH 4.0.4 / 3.22.4, Vault Hunters uses level-0 lean jewels, so the maximum jewel level filter only appears on legacy packs.
 
 ## Building

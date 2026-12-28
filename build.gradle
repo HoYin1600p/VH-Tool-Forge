@@ -47,7 +47,7 @@ repositories {
 
 // Compile-only mods come from CurseForge through CurseMaven; the file ids are in gradle.properties.
 // To build against a jar that is not on CurseForge (e.g. a newer pack build), pass its path instead:
-//   -Pvault_jar=path/to/the_vault-....jar   (likewise -Pae2_jar, -Prs_jar, -Pjei_jar)
+//   -Pvault_jar=path/to/the_vault-....jar   (likewise -Pvault3_jar, -Pae2_jar, -Prs_jar, -Pjei_jar)
 def compileMod = { String property, String coordinate ->
     def local = findProperty(property)
     if (local) {
@@ -78,7 +78,7 @@ dependencies {
 // Vault Hunters ships two lines on CurseForge (Remastered and the regular 3rd Edition). The mod is built against
 // Remastered and must also compile against the newest regular 3rd Edition file, so `check` compiles it twice.
 dependencies {
-    vaultHunters3 fg.deobf("curse.maven:vault-hunters-third-edition-458203:${vault_hunters_3_file}")
+    vaultHunters3 compileMod('vault3_jar', "curse.maven:vault-hunters-third-edition-458203:${vault_hunters_3_file}")
 }
 def compileAgainstVaultHunters3 = tasks.register('compileAgainstVaultHunters3', JavaCompile) {
     description = 'Compiles the main sources against the regular Vault Hunters 3rd Edition jar.'

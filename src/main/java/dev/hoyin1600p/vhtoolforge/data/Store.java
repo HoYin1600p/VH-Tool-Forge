@@ -2,7 +2,10 @@ package dev.hoyin1600p.vhtoolforge.data;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import dev.hoyin1600p.vhtoolforge.VHToolForge;
 import dev.hoyin1600p.vhtoolforge.model.Jewel;
 import dev.hoyin1600p.vhtoolforge.model.Settings;
@@ -12,6 +15,9 @@ import dev.hoyin1600p.vhtoolforge.scan.JewelReader;
 import dev.hoyin1600p.vhtoolforge.util.ModPaths;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.BufferedReader;
@@ -38,6 +44,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -106,7 +113,7 @@ public final class Store {
     }
 
     /** True if any unloaded/switched-away world store still has unsaved changes waiting for retry. */
-    public static boolean hasPendingUnsaved() {
+    static boolean hasPendingUnsaved() {
         return !PENDING_UNSAVED.isEmpty();
     }
 
@@ -297,11 +304,11 @@ public final class Store {
 
     private static int readSchemaVersion(Path p) {
         try (Reader r = Files.newBufferedReader(p, StandardCharsets.UTF_8)) {
-            com.google.gson.JsonElement el = com.google.gson.JsonParser.parseReader(r);
+            JsonElement el = JsonParser.parseReader(r);
             if (!el.isJsonObject()) return -1;
-            com.google.gson.JsonObject obj = el.getAsJsonObject();
+            JsonObject obj = el.getAsJsonObject();
             if (!obj.has("schemaVersion")) return 0;
-            com.google.gson.JsonElement v = obj.get("schemaVersion");
+            JsonElement v = obj.get("schemaVersion");
             if (!v.isJsonPrimitive() || !v.getAsJsonPrimitive().isNumber()) return -1;
             return v.getAsInt();
         } catch (Exception e) {
@@ -373,7 +380,7 @@ public final class Store {
 
     private static String readSingleLevelDat(Path levelDat) {
         try (InputStream in = Files.newInputStream(levelDat)) {
-            net.minecraft.nbt.CompoundTag root = net.minecraft.nbt.NbtIo.readCompressed(in);
+            CompoundTag root = NbtIo.readCompressed(in);
             if (!root.contains("Data")) return null;
             String name = root.getCompound("Data").getString("LevelName");
             return name == null || name.isBlank() ? null : name;
@@ -391,7 +398,7 @@ public final class Store {
             MessageDigest md = MessageDigest.getInstance("SHA-1");
             return HexFormat.of().formatHex(md.digest(s.getBytes(StandardCharsets.UTF_8))).substring(0, 8);
         } catch (NoSuchAlgorithmException e) {
-            return String.format("%08x", s.hashCode());
+            return String.format(Locale.ROOT, "%08x", s.hashCode());
         }
     }
 
@@ -742,7 +749,7 @@ public final class Store {
                 try (BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
                     String line;
                     while ((line = br.readLine()) != null) {
-                        String trimmed = line.trim().toLowerCase(java.util.Locale.ROOT);
+                        String trimmed = line.trim().toLowerCase(Locale.ROOT);
                         if (!trimmed.isEmpty()) names.add(trimmed);
                     }
                 }
@@ -758,7 +765,7 @@ public final class Store {
     /** True if {@code label} matches a known English/localized vanilla Ender Chest display name. */
     public static boolean isLegacyEnderChestLabel(String label) {
         if (label == null || label.isBlank()) return false;
-        String lower = label.toLowerCase(java.util.Locale.ROOT);
+        String lower = label.toLowerCase(Locale.ROOT);
         if (LEGACY_ENDER_NAMES.contains(lower)) return true;
         String localized = localizedEnderChestName();
         return localized != null && localized.equalsIgnoreCase(label);
@@ -779,7 +786,7 @@ public final class Store {
 
     private static String localizedEnderChestName() {
         try {
-            return net.minecraft.world.level.block.Blocks.ENDER_CHEST.getName().getString();
+            return Blocks.ENDER_CHEST.getName().getString();
         } catch (Throwable ignored) {
             return null;
         }
@@ -909,11 +916,6 @@ public final class Store {
         if (key == null) return null;
         for (Source s : sources) if (s != null && key.equals(s.key)) return s;
         return null;
-    }
-
-    /** Replaces a storage's jewel list with a fresh scan. */
-    public void replaceSource(Source src, List<Jewel> found) {
-        replaceSourceKeysTo(src, found, Collections.emptyList(), file(worldKey));
     }
 
     void replaceSourceTo(Source src, List<Jewel> found, Path f) {

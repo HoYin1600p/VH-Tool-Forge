@@ -26,6 +26,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -132,7 +133,7 @@ public final class JewelReader {
         try {
             data = VaultGearData.read(norm);
         } catch (RuntimeException | LinkageError e) {
-            VHToolForge.LOG.warn("Skipping jewel with unreadable gear data: {}", e.toString());
+            VHToolForge.LOG.warn("Skipping jewel with unreadable gear data", e);
             return false;
         }
         if (data.getState() != VaultGearState.IDENTIFIED) return false;
@@ -307,7 +308,7 @@ public final class JewelReader {
             }
             sb.append('}');
         } else if (tag instanceof ListTag lt) {
-            List<String> items = new java.util.ArrayList<>(lt.size());
+            List<String> items = new ArrayList<>(lt.size());
             for (Tag element : lt) {
                 StringBuilder eb = new StringBuilder();
                 appendCanonicalTag(eb, element);

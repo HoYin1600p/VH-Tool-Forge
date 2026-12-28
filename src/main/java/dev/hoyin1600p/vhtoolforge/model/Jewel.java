@@ -36,9 +36,4 @@ public final class Jewel {
     public String craftCost;
     /** Transient UI marker set when this jewel exceeds the configured max level. */
     public transient boolean overMaxLevel;
-
-    /** True for jewels that are not real stored items (crafts and ticked uniques). */
-    public boolean isPlaceholder() {
-        return kind != Kind.STORED;
-    }
 }

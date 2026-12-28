@@ -326,7 +326,7 @@ public final class Collector {
 
         @Override
         public void onWarn(String message) {
-            VHToolForge.LOG.warn("{}", message);
+            VHToolForge.LOG.warn("Collector warning: {}", message);
         }
 
         @Override

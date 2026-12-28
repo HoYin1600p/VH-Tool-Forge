@@ -60,3 +60,5 @@ Install it on your **client only**. Servers don't need it.
 
 ## Feedback
 Found a bug or have an idea? Leave a comment or open an issue. Screenshots and your pack name help a lot.
+
+[Source](https://github.com/HoYin1600p/VH-Tool-Forge) · [Issues](https://github.com/HoYin1600p/VH-Tool-Forge/issues) · [License (LGPL-3.0-or-later)](https://github.com/HoYin1600p/VH-Tool-Forge/blob/main/LICENSE)

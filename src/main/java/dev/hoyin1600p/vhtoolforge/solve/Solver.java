@@ -678,12 +678,14 @@ public final class Solver {
             }
         }
 
-        FlagSearchState st = runFlagSearch(in, forced, forcedTotals, bitOf, looterBit, chestMask, reqMask, forcedUsed, maxSize, maxCrafts, true);
+        FlagSearchState st = runFlagSearch(
+                in, forced, forcedTotals, bitOf, looterBit, chestMask, reqMask, forcedUsed, maxSize, maxCrafts, true);
         if (st == null) return null;
         if (st.nodes > st.maxNodes && st.bestJewels == null) {
             // Retry with plain (mask, isCraft, uniqueKey) dedup so expanded secondary profiles
             // never push a solvable cover past MAX_REQUIRED_FLAG_NODES.
-            FlagSearchState retry = runFlagSearch(in, forced, forcedTotals, bitOf, looterBit, chestMask, reqMask, forcedUsed, maxSize, maxCrafts, false);
+            FlagSearchState retry = runFlagSearch(
+                    in, forced, forcedTotals, bitOf, looterBit, chestMask, reqMask, forcedUsed, maxSize, maxCrafts, false);
             if (retry != null) st = retry;
         }
         if (st.bestJewels == null || st.bestSize > maxSize || st.bestCrafts > maxCrafts) return null;
@@ -751,7 +753,8 @@ public final class Solver {
         for (FlagCand fc : raw) if (fc.size < 0) minNegSum += fc.size;
         if (forcedUsed + minNegSum > maxSize) return null;
 
-        FlagSearchState st = new FlagSearchState(in, forced, raw, reqMask, looterBit, chestMask, maxSize, maxCrafts, MAX_REQUIRED_FLAG_NODES);
+        FlagSearchState st = new FlagSearchState(
+                in, forced, raw, reqMask, looterBit, chestMask, maxSize, maxCrafts, MAX_REQUIRED_FLAG_NODES);
         searchRequiredFlags(st, 0, forcedUsed, 0, minNegSum);
         return st;
     }
@@ -1051,7 +1054,10 @@ public final class Solver {
         return c;
     }
 
-    /** Pool jewels worth scoring (plus optional fixed-value craft candidates): not locked, not a duplicate of a locked unique, and touching a goal or nice flag. */
+    /**
+     * Pool jewels worth scoring (plus optional fixed-value craft candidates): not locked,
+     * not a duplicate of a locked unique, and touching a goal or nice flag.
+     */
     private static List<Jewel> candidates(Input in, List<Jewel> locked) {
         Set<String> lockedUniques = new HashSet<>();
         for (Jewel j : locked) if (j.uniqueKey != null) lockedUniques.add(j.uniqueKey);

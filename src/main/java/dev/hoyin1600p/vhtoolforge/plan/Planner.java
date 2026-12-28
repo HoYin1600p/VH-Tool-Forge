@@ -12,7 +12,6 @@ import dev.hoyin1600p.vhtoolforge.stat.StatIds;
 import dev.hoyin1600p.vhtoolforge.stat.Stats;
 import iskallia.vault.item.tool.ToolMaterial;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
