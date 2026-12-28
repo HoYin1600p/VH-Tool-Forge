@@ -48,6 +48,7 @@ repositories {
 // Compile-only mods come from CurseForge through CurseMaven; the file ids are in gradle.properties.
 // To build against a jar that is not on CurseForge (e.g. a newer pack build), pass its path instead:
 //   -Pvault_jar=path/to/the_vault-....jar   (likewise -Pvault3_jar, -Pae2_jar, -Prs_jar, -Pjei_jar)
+// cursemaven-helper:start
 def compileMod = { String property, String coordinate ->
     def local = findProperty(property)
     if (local) {
@@ -57,6 +58,7 @@ def compileMod = { String property, String coordinate ->
     }
     return fg.deobf(coordinate)
 }
+// cursemaven-helper:end
 
 configurations {
     vaultHuntersMain
