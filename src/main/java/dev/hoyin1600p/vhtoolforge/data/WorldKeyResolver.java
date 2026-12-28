@@ -30,7 +30,7 @@ final class WorldKeyResolver {
         String raw = serverIp == null ? "" : serverIp;
         String safe = sanitize(raw);
         String plain = SourceKeys.SERVER_PREFIX + safe;
-        return safe.equals(raw) ? plain : plain + "_" + sha1Hex8(raw);
+        return safe.equals(raw) ? plain : plain + "_" + sha256Hex8(raw);
     }
 
     static Store.FilePresence probeFile(Path p) {
@@ -54,7 +54,7 @@ final class WorldKeyResolver {
                                                      Function<Path, String> levelNameReader) {
         String safe = sanitize(folder);
         String plainKey = SourceKeys.LOCAL_PREFIX + safe;
-        String hashedKey = SourceKeys.LOCAL_PREFIX + safe + "_" + sha1Hex8(folder);
+        String hashedKey = SourceKeys.LOCAL_PREFIX + safe + "_" + sha256Hex8(folder);
         if (!safe.equals(folder)) return new Store.SpResolution(hashedKey, false, 0, false);
         if (dataDir != null && probeFile(dataDir.resolve(hashedKey + ".json")) != Store.FilePresence.MISSING) {
             return new Store.SpResolution(hashedKey, false, 0, false);
@@ -166,9 +166,9 @@ final class WorldKeyResolver {
         return raw.replaceAll("[^A-Za-z0-9._-]", "_");
     }
 
-    static String sha1Hex8(String s) {
+    static String sha256Hex8(String s) {
         try {
-            MessageDigest md = MessageDigest.getInstance("SHA-1");
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(md.digest(s.getBytes(StandardCharsets.UTF_8))).substring(0, 8);
         } catch (NoSuchAlgorithmException e) {
             return String.format(Locale.ROOT, "%08x", s.hashCode());

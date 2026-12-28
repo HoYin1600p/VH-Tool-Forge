@@ -91,7 +91,7 @@ public final class JewelReader {
         j.sourceKey = sourceKey;
         j.name = stack.getHoverName().getString();
         j.snbt = stack.getTag().toString();
-        String hash = sha1(j.snbt);
+        String hash = sha256(j.snbt);
         if (seen == null) seen = new HashMap<>();
         int n = seen.merge(hash, 1, Integer::sum);
         j.id = sourceKey + "|" + hash + "|" + n;
@@ -342,9 +342,9 @@ public final class JewelReader {
         return j == null ? null : fingerprint(j);
     }
 
-    private static String sha1(String s) {
+    private static String sha256(String s) {
         try {
-            MessageDigest md = MessageDigest.getInstance("SHA-1");
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(md.digest(s.getBytes(StandardCharsets.UTF_8))).substring(0, 16);
         } catch (NoSuchAlgorithmException e) {
             return Integer.toHexString(s.hashCode());
