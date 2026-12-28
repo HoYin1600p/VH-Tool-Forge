@@ -900,7 +900,9 @@ public final class Solver {
     private static String bundleSecondaryProfile(Input in, Totals baseTotals, List<Jewel> bundle) {
         Set<String> touchedNums = new HashSet<>();
         Set<String> touchedFlags = new HashSet<>();
+        List<String> uniques = new ArrayList<>();
         for (Jewel bj : bundle) {
+            if (bj.uniqueKey != null && !uniques.contains(bj.uniqueKey)) uniques.add(bj.uniqueKey);
             for (String f : bj.flags) if (!StatIds.HAMMERING.equals(f)) touchedFlags.add(f);
             for (Map.Entry<String, Double> e : bj.nums.entrySet()) {
                 if (e.getValue() > 0) touchedNums.add(e.getKey());
@@ -908,6 +910,7 @@ public final class Solver {
         }
         StringBuilder sb = new StringBuilder(32);
         for (NumGoal g : in.goals) {
+            if (StatIds.HAMMER_SIZE.equals(g.stat()) && !in.hammer) continue;
             if (g.target() <= 0 || !touchedNums.contains(g.stat())) continue;
             double fromBase = baseTotals.nums.getOrDefault(g.stat(), 0.0);
             if (g.base() + fromBase >= g.target() - TOLERANCE) continue;
@@ -924,14 +927,19 @@ public final class Solver {
                 sb.append('F').append(f).append(',');
             }
         }
+        if (!uniques.isEmpty()) {
+            uniques.sort(String::compareTo);
+            sb.append("|U");
+            for (String u : uniques) sb.append(u).append(',');
+        }
         return sb.toString();
     }
 
     /**
-     * Exact 4-bit bitmask DP finding the minimum-total-size set of distinct stored jewels and/or
-     * individual chest-affinity crafts covering all missing chest affinities. Retains distinct
-     * secondary profiles (capped per mask) at equal {@code (size, crafts)} so pool order cannot
-     * discard a complementary jewel before an overlapping jewel is processed.
+     * 4-bit bitmask DP finding a minimum-total-size, minimum-craft set of distinct stored jewels
+     * and/or individual chest-affinity crafts covering all missing chest affinities. Retains distinct
+     * secondary-stat and unique-key profiles (capped at {@link #MAX_BUNDLE_STATES_PER_MASK} per mask)
+     * at equal {@code (size, crafts)} to reduce pool-order sensitivity during tie-breaking.
      */
     private static List<Jewel> findChestBundle(Input in, Totals baseTotals, List<Jewel> locked, Set<String> currentFlags) {
         int needMask = 0;

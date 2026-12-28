@@ -873,6 +873,8 @@ class SolverTest {
         List<List<Jewel>> orders = List.of(
                 List.of(o, wDup, wReach, g, l),
                 List.of(o, wReach, wDup, g, l),
+                List.of(wDup, o, wReach, g, l),
+                List.of(wReach, o, wDup, g, l),
                 List.of(wDup, wReach, o, g, l),
                 List.of(wReach, wDup, o, g, l));
         for (int idx = 0; idx < orders.size(); idx++) {
@@ -894,6 +896,31 @@ class SolverTest {
             assertTrue(r.selected.contains(o));
             assertEquals(2.5 / 3.0, r.percent(), 1e-9);
         }
+    }
+
+    @Test
+    void chestBundleDpDoesNotLetUniqueBundleOverwriteNonUniqueWithSameProfile() {
+        Jewel wUnique = jewel(2, Map.of("mining_speed", 10.0), "wooden_affinity");
+        wUnique.uniqueKey = "the_vault:chest_u";
+        Jewel wPlain = jewel(2, Map.of("mining_speed", 5.0), "wooden_affinity");
+        Jewel oUnique = jewel(2, Map.of(), "ornate_affinity");
+        oUnique.uniqueKey = "the_vault:chest_u";
+        Jewel g = jewel(2, Map.of(), "gilded_affinity");
+        Jewel l = jewel(2, Map.of(), "living_affinity");
+
+        Solver.Input in = new Solver.Input();
+        in.capacity = 8;
+        in.baseFlag = "picking";
+        in.requiredFlags.add("looter_affinity");
+        in.goals.add(new Solver.NumGoal("mining_speed", 20, 0, 1, 0));
+        in.pool.addAll(List.of(wUnique, wPlain, oUnique, g, l));
+
+        Solver.Result r = Solver.solve(in);
+        assertTrue(r.missing.isEmpty());
+        assertFalse(r.over);
+        assertEquals(8, r.used);
+        assertTrue(r.selected.contains(wPlain));
+        assertTrue(r.selected.contains(oUnique));
     }
 
     @Test
