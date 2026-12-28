@@ -1273,6 +1273,40 @@ class CollectorTest {
     }
 
     @Test
+    void noSafeSpacePutBackTimeoutStopsWithNoSafeSpaceAndWarns() {
+        List<String> warnings = new ArrayList<>();
+        SimHost host = new SimHost() {
+            int calls = 0;
+
+            @Override
+            public boolean hasSafeSpaceFor(Jewel j) {
+                return ++calls == 1; // true on pull(), false on deposit()
+            }
+
+            @Override
+            public void leftClick(int slot) {
+                clickCount++;
+                // Server never clears cursor so PUT_BACK times out.
+            }
+
+            @Override
+            public void onWarn(String message) {
+                warnings.add(message);
+            }
+        };
+        host.putSource("fpA", 1);
+        CollectEngine engine = new CollectEngine(host);
+        engine.start(List.of(jewel("j1", "fpA")));
+        host.runUntilStopped(engine, CollectEngine.TIMEOUT + 40);
+
+        assertEquals(CollectEngine.StopReason.NO_SAFE_SPACE, host.stopReason);
+        assertEquals(1, host.clickCount);
+        assertEquals(1, warnings.size());
+        assertFalse(host.isCursorEmpty());
+        assertEquals(0, host.collected.size());
+    }
+
+    @Test
     void legitimateFingerprintFallbackNetworkPullsAcceptBothCopiesWithoutRollback() {
         String snbtX1 = "{fp:\"fpA\",raw:\"X1\"}";
         String snbtX2 = "{fp:\"fpA\",raw:\"X2\"}";

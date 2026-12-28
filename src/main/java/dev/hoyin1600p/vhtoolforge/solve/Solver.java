@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -849,6 +850,19 @@ public final class Solver {
         }
     }
 
+    /** Upper bound on nondominated secondary profiles retained per bitmask in {@code findChestBundle}. */
+    private static final int MAX_BUNDLE_STATES_PER_MASK = 16;
+
+    private record BundleState(int size, int crafts, double secondary, List<Jewel> jewels) {
+        boolean beats(BundleState other) {
+            if (other == null) return true;
+            if (this.size != other.size) return this.size < other.size;
+            if (this.crafts != other.crafts) return this.crafts < other.crafts;
+            if (Math.abs(this.secondary - other.secondary) > TOLERANCE) return this.secondary > other.secondary;
+            return this.jewels.size() < other.jewels.size();
+        }
+    }
+
     /** Exact cumulative numeric and nice-to-have score of {@code baseTotals} plus {@code bundle}. */
     private static double bundleSecondary(Input in, Totals baseTotals, List<Jewel> bundle) {
         Map<String, Double> nums = new HashMap<>(baseTotals.nums);
@@ -880,9 +894,44 @@ public final class Solver {
     }
 
     /**
+     * Compact signature of unsatisfied secondary goals and nice-to-have flags touched by {@code bundle},
+     * so {@code findChestBundle} retains complementary profiles at equal {@code (size, crafts)}.
+     */
+    private static String bundleSecondaryProfile(Input in, Totals baseTotals, List<Jewel> bundle) {
+        Set<String> touchedNums = new HashSet<>();
+        Set<String> touchedFlags = new HashSet<>();
+        for (Jewel bj : bundle) {
+            for (String f : bj.flags) if (!StatIds.HAMMERING.equals(f)) touchedFlags.add(f);
+            for (Map.Entry<String, Double> e : bj.nums.entrySet()) {
+                if (e.getValue() > 0) touchedNums.add(e.getKey());
+            }
+        }
+        StringBuilder sb = new StringBuilder(32);
+        for (NumGoal g : in.goals) {
+            if (g.target() <= 0 || !touchedNums.contains(g.stat())) continue;
+            double fromBase = baseTotals.nums.getOrDefault(g.stat(), 0.0);
+            if (g.base() + fromBase >= g.target() - TOLERANCE) continue;
+            if (g.jewelCap() > 0 && fromBase >= g.jewelCap() - TOLERANCE) continue;
+            sb.append('N').append(g.stat()).append(',');
+        }
+        boolean hasLooter = touchedFlags.contains(StatIds.LOOTER_AFFINITY);
+        boolean hasAllChests = touchedFlags.containsAll(CHEST_AFFINITIES);
+        for (String f : in.niceFlags) {
+            if (baseTotals.hasFlag(f)) continue;
+            if (touchedFlags.contains(f)
+                    || (CHEST_AFFINITIES.contains(f) && hasLooter)
+                    || (StatIds.LOOTER_AFFINITY.equals(f) && hasAllChests)) {
+                sb.append('F').append(f).append(',');
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
      * Exact 4-bit bitmask DP finding the minimum-total-size set of distinct stored jewels and/or
-     * individual chest-affinity crafts covering all missing chest affinities, breaking ties by
-     * fewer crafts, higher exact cumulative secondary score, then fewer jewels, or null if impossible.
+     * individual chest-affinity crafts covering all missing chest affinities. Retains distinct
+     * secondary profiles (capped per mask) at equal {@code (size, crafts)} so pool order cannot
+     * discard a complementary jewel before an overlapping jewel is processed.
      */
     private static List<Jewel> findChestBundle(Input in, Totals baseTotals, List<Jewel> locked, Set<String> currentFlags) {
         int needMask = 0;
@@ -893,14 +942,14 @@ public final class Solver {
         int states = 1 << CHEST_LIST.size();
         int[] dpSize = new int[states];
         int[] dpCrafts = new int[states];
-        double[] dpSecondary = new double[states];
         Arrays.fill(dpSize, Integer.MAX_VALUE);
         Arrays.fill(dpCrafts, Integer.MAX_VALUE);
         @SuppressWarnings("unchecked")
-        List<Jewel>[] dpJewels = new List[states];
+        Map<String, BundleState>[] dpStates = new Map[states];
+        for (int s = 0; s < states; s++) dpStates[s] = new LinkedHashMap<>();
         dpSize[0] = 0;
         dpCrafts[0] = 0;
-        dpJewels[0] = List.of();
+        dpStates[0].put("", new BundleState(0, 0, bundleSecondary(in, baseTotals, List.of()), List.of()));
 
         List<Jewel> options = new ArrayList<>(in.pool.size() + CHEST_LIST.size());
         for (Jewel j : in.pool) {
@@ -924,38 +973,63 @@ public final class Solver {
                 if (dpSize[cur] == Integer.MAX_VALUE) continue;
                 int next = cur | mask;
                 if (next == cur) continue;
-                if (j.uniqueKey != null) {
-                    boolean clash = false;
-                    for (Jewel ex : dpJewels[cur]) {
-                        if (j.uniqueKey.equals(ex.uniqueKey)) {
-                            clash = true;
-                            break;
-                        }
-                    }
-                    if (clash) continue;
-                }
                 int candSize = dpSize[cur] + j.size;
                 int candCrafts = dpCrafts[cur] + isCraft;
                 if (candSize > dpSize[next] || (candSize == dpSize[next] && candCrafts > dpCrafts[next])) continue;
-                int candLen = dpJewels[cur].size() + 1;
-                List<Jewel> list = new ArrayList<>(candLen);
-                list.addAll(dpJewels[cur]);
-                list.add(j);
-                double candSec = bundleSecondary(in, baseTotals, list);
-                boolean better = candSize < dpSize[next]
-                        || (candSize == dpSize[next] && candCrafts < dpCrafts[next])
-                        || (candSec > dpSecondary[next] + TOLERANCE)
-                        || (Math.abs(candSec - dpSecondary[next]) <= TOLERANCE
-                        && (dpJewels[next] == null || candLen < dpJewels[next].size()));
-                if (better) {
-                    dpSize[next] = candSize;
-                    dpCrafts[next] = candCrafts;
-                    dpSecondary[next] = candSec;
-                    dpJewels[next] = list;
+                boolean resetNext = candSize < dpSize[next] || candCrafts < dpCrafts[next];
+                for (BundleState prev : dpStates[cur].values()) {
+                    if (j.uniqueKey != null) {
+                        boolean clash = false;
+                        for (Jewel ex : prev.jewels) {
+                            if (j.uniqueKey.equals(ex.uniqueKey)) {
+                                clash = true;
+                                break;
+                            }
+                        }
+                        if (clash) continue;
+                    }
+                    List<Jewel> list = new ArrayList<>(prev.jewels.size() + 1);
+                    list.addAll(prev.jewels);
+                    list.add(j);
+                    double candSec = bundleSecondary(in, baseTotals, list);
+                    BundleState cand = new BundleState(candSize, candCrafts, candSec, list);
+                    if (resetNext) {
+                        dpSize[next] = candSize;
+                        dpCrafts[next] = candCrafts;
+                        dpStates[next].clear();
+                        dpStates[next].put(bundleSecondaryProfile(in, baseTotals, list), cand);
+                        resetNext = false;
+                    } else {
+                        String profile = bundleSecondaryProfile(in, baseTotals, list);
+                        Map<String, BundleState> bucket = dpStates[next];
+                        BundleState existing = bucket.get(profile);
+                        if (existing != null) {
+                            if (cand.beats(existing)) bucket.put(profile, cand);
+                        } else if (bucket.size() < MAX_BUNDLE_STATES_PER_MASK) {
+                            bucket.put(profile, cand);
+                        } else {
+                            String worstKey = null;
+                            BundleState worst = null;
+                            for (Map.Entry<String, BundleState> entry : bucket.entrySet()) {
+                                if (worst == null || worst.beats(entry.getValue())) {
+                                    worst = entry.getValue();
+                                    worstKey = entry.getKey();
+                                }
+                            }
+                            if (worstKey != null && cand.beats(worst)) {
+                                bucket.remove(worstKey);
+                                bucket.put(profile, cand);
+                            }
+                        }
+                    }
                 }
             }
         }
-        return dpJewels[needMask];
+        BundleState best = null;
+        for (BundleState bs : dpStates[needMask].values()) {
+            if (bs.beats(best)) best = bs;
+        }
+        return best == null ? null : best.jewels;
     }
 
     private static Jewel craftPlaceholder(String flag, Craft craft) {

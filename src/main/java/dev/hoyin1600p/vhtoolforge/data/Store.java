@@ -82,7 +82,7 @@ public final class Store {
 
     enum FilePresence { MISSING, PRESENT, UNREADABLE }
 
-    record SpResolution(String key, boolean ambiguousLegacy, int plainVer) {}
+    record SpResolution(String key, boolean ambiguousLegacy, int plainVer, boolean plainChecked) {}
 
     private transient String worldKey;
     private static final Map<String, Store> PENDING_UNSAVED = new HashMap<>();
@@ -234,24 +234,7 @@ public final class Store {
         String raw = serverIp == null ? "" : serverIp;
         String safe = sanitize(raw);
         String plain = "server_" + safe;
-        if (!safe.equals(raw)) {
-            String hashed = plain + "_" + sha1Hex8(raw);
-            if (dataDir != null) {
-                if (probeFile(dataDir.resolve(hashed + ".json")) != FilePresence.MISSING) {
-                    return hashed;
-                }
-                Path plainFile = dataDir.resolve(plain + ".json");
-                FilePresence plainPresence = probeFile(plainFile);
-                if (plainPresence == FilePresence.UNREADABLE) {
-                    return plain;
-                }
-                if (plainPresence == FilePresence.PRESENT && readSchemaVersion(plainFile) < 2) {
-                    return plain;
-                }
-            }
-            return hashed;
-        }
-        return plain;
+        return safe.equals(raw) ? plain : plain + "_" + sha1Hex8(raw);
     }
 
     static FilePresence probeFile(Path p) {
@@ -289,27 +272,27 @@ public final class Store {
         String safe = sanitize(folder);
         String plainKey = "local_" + safe;
         String hashedKey = "local_" + safe + "_" + sha1Hex8(folder);
-        if (!safe.equals(folder)) return new SpResolution(hashedKey, false, -2);
+        if (!safe.equals(folder)) return new SpResolution(hashedKey, false, 0, false);
         if (dataDir != null && probeFile(dataDir.resolve(hashedKey + ".json")) != FilePresence.MISSING) {
-            return new SpResolution(hashedKey, false, -2);
+            return new SpResolution(hashedKey, false, 0, false);
         }
         if (dataDir != null) {
             Path plainFile = dataDir.resolve(plainKey + ".json");
             FilePresence plainPresence = probeFile(plainFile);
             if (plainPresence == FilePresence.UNREADABLE) {
-                return new SpResolution(plainKey, false, -1);
+                return new SpResolution(plainKey, false, -1, true);
             }
             if (plainPresence == FilePresence.PRESENT) {
                 int ver = readSchemaVersion(plainFile);
-                if (ver < 0 || ver >= 2) return new SpResolution(plainKey, false, ver);
+                if (ver < 0 || ver >= 2) return new SpResolution(plainKey, false, ver, true);
                 boolean ambiguous = savesDir != null && isAmbiguousLegacy(savesDir, levelName, folder, levelNameReader);
                 if (!plainKey.equalsIgnoreCase("local_" + sanitize(levelName)) || ambiguous) {
-                    return new SpResolution(hashedKey, true, ver);
+                    return new SpResolution(hashedKey, true, ver, true);
                 }
-                return new SpResolution(plainKey, false, ver);
+                return new SpResolution(plainKey, false, ver, true);
             }
         }
-        return new SpResolution(plainKey, false, -2);
+        return new SpResolution(plainKey, false, 0, false);
     }
 
     private static int readSchemaVersion(Path p) {
@@ -421,8 +404,15 @@ public final class Store {
         if (pending != null) return pending;
         Path f = file(key);
         Minecraft mc = Minecraft.getInstance();
+        var server = mc.getCurrentServer();
+        if (server != null) {
+            String raw = server.ip == null ? "" : server.ip;
+            String safe = sanitize(raw);
+            Path legacyPlain = safe.equals(raw) ? null : file("server_" + safe);
+            return loadMultiplayer(f, legacyPlain, key, JewelReader::reparseFromSnbt);
+        }
         var sp = mc.getSingleplayerServer();
-        if (mc.getCurrentServer() != null || sp == null) {
+        if (sp == null) {
             return loadFrom(f, null, key, JewelReader::reparseFromSnbt, false);
         }
         String levelName = sp.getWorldData().getLevelName();
@@ -438,20 +428,32 @@ public final class Store {
                 candidateLegacy, JewelReader::reparseFromSnbt, Store::readLevelDatName);
     }
 
+    static Store loadMultiplayer(Path f, Path legacyPlain, String key, Predicate<Jewel> reparsed) {
+        Path legacy = null;
+        if (probeFile(f) == FilePresence.MISSING && legacyPlain != null && !legacyPlain.equals(f)
+                && probeFile(legacyPlain) == FilePresence.PRESENT) {
+            int ver = readSchemaVersion(legacyPlain);
+            if (ver == 0 || ver == 1) {
+                legacy = legacyPlain;
+            }
+        }
+        return loadFrom(f, legacy, key, reparsed, false);
+    }
+
     static Store loadFromCachedResolution(SpResolution res, Path f, Path savesDir, String levelName, String folder,
                                           String key, Path candidateLegacy, Predicate<Jewel> reparsed,
                                           Function<Path, String> levelNameReader) {
+        if (!res.plainChecked()) {
+            return loadSingleplayer(f, savesDir, levelName, folder, key, candidateLegacy, reparsed, levelNameReader);
+        }
         int ver = res.plainVer();
-        if (ver >= 2 || ver == -1) {
+        if (ver >= 2 || ver < 0) {
             return loadFrom(f, null, key, reparsed, false);
         }
-        if (ver == 0 || ver == 1) {
-            if (res.ambiguousLegacy()) {
-                return loadFrom(f, null, key, reparsed, true);
-            }
-            return loadFrom(f, candidateLegacy, key, reparsed, false);
+        if (res.ambiguousLegacy()) {
+            return loadFrom(f, null, key, reparsed, true);
         }
-        return loadSingleplayer(f, savesDir, levelName, folder, key, candidateLegacy, reparsed, levelNameReader);
+        return loadFrom(f, candidateLegacy, key, reparsed, false);
     }
 
     static Store loadSingleplayer(Path f, Path savesDir, String levelName, String folder, String key,

@@ -10,7 +10,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraftforge.client.ClientRegistry;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.ScreenEvent;
@@ -82,12 +82,14 @@ public final class ClientEvents {
         if (e.getWorld().isClientSide()) Scanner.noteBlockClick(e.getPos());
     }
 
-    /** Clears stale block-click tracking when right-clicking an item away from a block (e.g. handheld backpack or wireless terminal). */
+    /** Clears stale block-click tracking when right-clicking an item unless aimed at a block entity. */
     @SubscribeEvent
     public void onRightClickItem(PlayerInteractEvent.RightClickItem e) {
         if (!e.getWorld().isClientSide()) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.hitResult == null || mc.hitResult.getType() != HitResult.Type.BLOCK) {
+        if (!(mc.hitResult instanceof BlockHitResult bhr)
+                || mc.level == null
+                || mc.level.getBlockEntity(bhr.getBlockPos()) == null) {
             Scanner.clearLastClick();
         }
     }

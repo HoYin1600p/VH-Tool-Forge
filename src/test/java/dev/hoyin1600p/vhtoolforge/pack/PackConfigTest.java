@@ -816,5 +816,39 @@ class PackConfigTest {
         pcUniqueSteps.parseUniques(uniqueGear, uniqueSlots, null, null);
         assertTrue(pcUniqueSteps.uniques.get(0).nums().isEmpty());
         assertTrue(pcUniqueSteps.problems.stream().anyMatch(p -> p.contains("steps/numbers")));
+
+        // Inner raw.numbers in slots.unique is rejected and recorded in problems
+        JsonObject uniqueNumSlots = json("""
+                {"slots": {"unique": {
+                  "PREFIX": [
+                    {"raw": {"identifier": "the_vault:steps_mod", "attribute": "the_vault:mining_speed",
+                      "numbers": [1, 2]}}
+                  ]
+                }}}
+                """);
+        PackConfig pcUniqueNums = new PackConfig();
+        pcUniqueNums.parseUniques(uniqueGear, uniqueNumSlots, null, null);
+        assertTrue(pcUniqueNums.uniques.get(0).nums().isEmpty());
+        assertTrue(pcUniqueNums.problems.stream().anyMatch(p -> p.contains("steps/numbers")));
+
+        // Inner raw.steps and raw.numbers in SUFFIX record problem, lock attr, and ignore subsequent valid line
+        JsonObject innerRawSuffix = json("""
+                {"slots": {"jewel": {
+                  "SUFFIX": [
+                    {"raw": {"attribute": "the_vault:mining_speed", "steps": {"bands": []},
+                      "tiers": [{"minLevel": 0, "value": {"min": 8.0, "max": 8.0}}]}},
+                    {"raw": {"attribute": "the_vault:mining_speed",
+                      "tiers": [{"minLevel": 0, "value": {"min": 8.0, "max": 8.0}}]}},
+                    {"raw": {"attribute": "the_vault:durability", "numbers": [10, 20],
+                      "tiers": [{"minLevel": 0, "value": {"min": 100, "max": 100}}]}},
+                    {"raw": {"attribute": "the_vault:durability",
+                      "tiers": [{"minLevel": 0, "value": {"min": 100, "max": 100}}]}}
+                  ]
+                }}}
+                """);
+        PackConfig pcInnerSuffix = new PackConfig();
+        pcInnerSuffix.parseCrafts(recipes, innerRawSuffix, null, id -> id);
+        assertTrue(pcInnerSuffix.numCrafts.isEmpty());
+        assertTrue(pcInnerSuffix.problems.stream().anyMatch(p -> p.contains("steps/numbers")));
     }
 }

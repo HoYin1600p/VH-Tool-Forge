@@ -1311,27 +1311,49 @@ class StoreTest {
     }
 
     @Test
-    void multiplayerWorldKeyHashesUnsafeIpUnlessLegacyFileExists(@TempDir Path dataDir) throws Exception {
+    void multiplayerWorldKeyAlwaysHashesUnsafeIpAndMigratesLegacyV1(@TempDir Path dataDir) throws Exception {
         String ip = "play.example.com:25565";
         String hashed = Store.multiplayerWorldKey(dataDir, ip);
         assertTrue(hashed.startsWith("server_play.example.com_25565_"));
 
-        // A clean-IP schema-3 store at server_play.example.com_25565.json must NOT be hijacked by play.example.com:25565
         Path plainFile = dataDir.resolve("server_play.example.com_25565.json");
-        Files.writeString(plainFile, "{\"schemaVersion\": 3}", StandardCharsets.UTF_8);
-        assertEquals(hashed, Store.multiplayerWorldKey(dataDir, ip));
+        Path hashedFile = dataDir.resolve(hashed + ".json");
 
-        // Legacy v0/v1 file at plain path IS kept for migration when no hashed file exists
-        Files.writeString(plainFile, "{\"schemaVersion\": 1}", StandardCharsets.UTF_8);
-        assertEquals("server_play.example.com_25565", Store.multiplayerWorldKey(dataDir, ip));
-
-        // If a hashed file already exists, hashed wins even when plain legacy file exists
-        Files.writeString(dataDir.resolve(hashed + ".json"), "{\"schemaVersion\": 3}", StandardCharsets.UTF_8);
+        // Always returns hashed even if plain file is v3, corrupt -1, or unreadable directory
+        String v3Text = "{\"schemaVersion\": 3, \"worldId\": \"server_play.example.com_25565\"}";
+        Files.writeString(plainFile, v3Text, StandardCharsets.UTF_8);
         assertEquals(hashed, Store.multiplayerWorldKey(dataDir, ip));
+        Store sNoMigrateV3 = Store.loadMultiplayer(hashedFile, plainFile, hashed, j -> true);
+        assertEquals(hashed, sNoMigrateV3.worldId);
+        assertFalse(Files.exists(hashedFile));
+        assertEquals(v3Text, Files.readString(plainFile, StandardCharsets.UTF_8));
+
+        String corruptText = "{\"schemaVersion\": -1}";
+        Files.writeString(plainFile, corruptText, StandardCharsets.UTF_8);
+        assertEquals(hashed, Store.multiplayerWorldKey(dataDir, ip));
+        Store sNoMigrateCorrupt = Store.loadMultiplayer(hashedFile, plainFile, hashed, j -> true);
+        assertFalse(sNoMigrateCorrupt.loadFailed);
+        assertEquals(corruptText, Files.readString(plainFile, StandardCharsets.UTF_8));
+
+        // Session 1: legacy v1 plain file migrates cleanly to hashedFile and retires plainFile
+        Files.writeString(plainFile, "{\"schemaVersion\": 1, \"settings\": {\"extraCapacity\": true, \"extraCapacityAmount\": 100}, \"jewels\": []}",
+                StandardCharsets.UTF_8);
+        Store session1 = Store.loadMultiplayer(hashedFile, plainFile, hashed, j -> true);
+        assertEquals(hashed, session1.worldId);
+        assertEquals(Store.CURRENT_SCHEMA, session1.schemaVersion);
+        assertEquals(10, session1.settings.extraCapacityAmount);
+        assertTrue(Files.isRegularFile(hashedFile));
+        assertFalse(Files.exists(plainFile));
+        assertTrue(Files.isRegularFile(dataDir.resolve("server_play.example.com_25565.json.migrated-v1")));
+
+        // Session 2: loads migrated hashedFile directly
+        Store session2 = Store.loadMultiplayer(hashedFile, plainFile, hashed, j -> true);
+        assertEquals(hashed, session2.worldId);
+        assertEquals(Store.CURRENT_SCHEMA, session2.schemaVersion);
     }
 
     @Test
-    void cachedSpResolutionWithPlainVerMinusTwoFallsThroughToAmbiguityCheck(@TempDir Path root) throws Exception {
+    void cachedSpResolutionDistinguishesUncheckedFromInvalidNegativeSchema(@TempDir Path root) throws Exception {
         Path savesDir = root.resolve("saves");
         Path dataDir = root.resolve("data");
         Files.createDirectories(savesDir.resolve("World"));
@@ -1342,11 +1364,23 @@ class StoreTest {
         String v1Text = "{\"settings\": {\"extraCapacity\": true, \"extraCapacityAmount\": 100}, \"jewels\": []}";
         Files.writeString(legacyV1, v1Text, StandardCharsets.UTF_8);
 
-        Store.SpResolution res = new Store.SpResolution("local_World", false, -2);
-        Store blocked = Store.loadFromCachedResolution(res, legacyV1, savesDir, "World", "World", "local_World",
+        // plainChecked == false falls through to loadSingleplayer ambiguity check
+        Store.SpResolution unchecked = new Store.SpResolution("local_World", false, 0, false);
+        Store blocked = Store.loadFromCachedResolution(unchecked, legacyV1, savesDir, "World", "World", "local_World",
                 legacyV1, j -> true, dir -> null);
         assertTrue(blocked.loadFailed);
         assertEquals(v1Text, Files.readString(legacyV1, StandardCharsets.UTF_8));
+
+        // plainChecked == true with negative schema -2 goes directly to loadFrom -> loadFailed without collision
+        Path negFile = dataDir.resolve("local_Neg.json");
+        String negText = "{\"schemaVersion\": -2}";
+        Files.writeString(negFile, negText, StandardCharsets.UTF_8);
+        Store.SpResolution checkedNeg = new Store.SpResolution("local_Neg", false, -2, true);
+        Store neg = Store.loadFromCachedResolution(checkedNeg, negFile, savesDir, "Neg", "Neg", "local_Neg",
+                negFile, j -> true, dir -> null);
+        assertTrue(neg.loadFailed);
+        assertTrue(neg.loadError.contains("-2"));
+        assertEquals(negText, Files.readString(negFile, StandardCharsets.UTF_8));
     }
 
     @Test

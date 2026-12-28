@@ -91,6 +91,17 @@ public final class CollectEngine {
         boolean canSlotPlaceCursor(int slot);
         boolean slotMatchesJewel(int slot, String expectedFingerprint);
 
+        /** True when {@code slot} has enough remaining capacity to accept the entire cursor stack back. */
+        default boolean canReturnCursorFully(int slot) {
+            return isValidSlot(slot) && canSlotPlaceCursor(slot)
+                    && (isSlotEmpty(slot)
+                            ? slotMaxStackForCursor(slot) >= cursorCount()
+                            : (slotMaxStackForCursor(slot) - slotCount(slot)) >= cursorCount());
+        }
+
+        /** Optional warning hook when aborting with an unreturned jewel still on the cursor. */
+        default void onWarn(String message) {}
+
         /** Exact item tag check for an occupied slot, preventing same-fingerprint variant mixing. */
         default boolean slotMatchesExactKey(int slot, String expectedExactKey) {
             return slotMatchesJewel(slot, expectedExactKey);
@@ -805,6 +816,12 @@ public final class CollectEngine {
             returned++;
             skipMissing();
         } else if (--timer <= 0) {
+            if (stopNoSpaceAfterPutBack) {
+                host.onWarn("Timed out returning " + host.cursorCount()
+                        + " jewel(s) to storage after running out of safe inventory space");
+                stop(StopReason.NO_SAFE_SPACE);
+                return;
+            }
             stop(StopReason.PUT_BACK_FAILED);
         }
     }
@@ -817,13 +834,15 @@ public final class CollectEngine {
                     enter(Phase.PUT_BACK, TIMEOUT);
                     return;
                 }
-            } else if (canPlaceCursorInSlot(pulledSlot)) {
+            } else if (canPlaceCursorInSlot(pulledSlot) && host.canReturnCursorFully(pulledSlot)) {
                 host.leftClick(pulledSlot);
                 if (!running) return;
                 stopNoSpaceAfterPutBack = true;
                 enter(Phase.PUT_BACK, TIMEOUT);
                 return;
             }
+            host.onWarn("Stopped for no safe inventory space with " + host.cursorCount()
+                    + " jewel(s) still on cursor (return not confirmed)");
         }
         stop(StopReason.NO_SAFE_SPACE);
     }

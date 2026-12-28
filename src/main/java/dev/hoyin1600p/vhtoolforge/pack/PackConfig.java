@@ -690,7 +690,13 @@ public final class PackConfig {
             if (line.has("raw")) {
                 def = optObj(line, "raw");
                 if (def != null && (def.has("steps") || def.has("numbers"))) {
+                    String rawAttr = optString(def, "attribute");
+                    if (rawAttr != null) {
+                        String attr = stripNs(rawAttr);
+                        if (Stats.num(attr) != null) seenAttrs.add(attr);
+                    }
                     problems.add("gear_slots: unsupported steps/numbers raw suffix entry");
+                    continue;
                 }
             } else if (line.has("affix")) {
                 def = resolveAffixLine(line, affixMap);

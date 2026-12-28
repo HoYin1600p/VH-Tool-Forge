@@ -315,6 +315,21 @@ public final class Collector {
         }
 
         @Override
+        public boolean canReturnCursorFully(int slot) {
+            Slot sl = Scanner.menuSlotAt(acs().getMenu(), slot);
+            ItemStack cursor = carried();
+            if (sl == null || cursor.isEmpty() || !sl.mayPlace(cursor)) return false;
+            int max = sl.getMaxStackSize(cursor);
+            if (sl.getItem().isEmpty()) return max >= cursor.getCount();
+            return (max - sl.getItem().getCount()) >= cursor.getCount();
+        }
+
+        @Override
+        public void onWarn(String message) {
+            VHToolForge.LOG.warn("{}", message);
+        }
+
+        @Override
         public boolean slotMatchesJewel(int slot, String expectedFingerprint) {
             Slot sl = Scanner.menuSlotAt(acs().getMenu(), slot);
             if (sl == null || expectedFingerprint == null) return false;
