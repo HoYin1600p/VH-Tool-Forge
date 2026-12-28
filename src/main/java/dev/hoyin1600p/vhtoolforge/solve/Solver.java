@@ -38,9 +38,8 @@ public final class Solver {
     /** Upper bound on copies generated for a single fixed-value numeric craft. */
     private static final int MAX_CRAFT_COPIES = 256;
     /** The four individual chest affinities covered by Looter Affinity. */
-    static final List<String> CHEST_LIST = List.of(
-            StatIds.WOODEN_AFFINITY, StatIds.ORNATE_AFFINITY, StatIds.GILDED_AFFINITY, StatIds.LIVING_AFFINITY);
-    static final Set<String> CHEST_AFFINITIES = Set.copyOf(CHEST_LIST);
+    static final List<String> CHEST_LIST = StatIds.CHEST_AFFINITY_LIST;
+    static final Set<String> CHEST_AFFINITIES = StatIds.CHEST_AFFINITIES;
 
     /**
      * A number target: the wanted total, the tool's base value, the priority weight,

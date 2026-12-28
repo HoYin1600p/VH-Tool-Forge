@@ -2,6 +2,13 @@
 
 All notable changes to VH Tool Forge are documented in this file.
 
+## 1.1.1
+
+### Planner GUI
+- Removed the five legacy individual looting affinity toggles (`Wooden Affinity`, `Ornate Affinity`, `Gilded Affinity`, `Living Affinity`, and `Coin Affinity`) from the planner GUI, since chest looting is covered by `Looter Affinity` and coins no longer require an affinity.
+- Automatically migrate any previously saved individual chest-affinity selections to `Looter Affinity` (and drop saved `Coin Affinity`) when loading existing world data, while continuing to recognize legacy and unique jewels in storage. Note that selecting even one legacy chest affinity now maps to full `Looter Affinity` coverage, and view-only opens do not rewrite the file on disk; once saved after an edit, the file stays compatible with `1.1.0` (schema v3) but does not restore the old individual toggles.
+- On older Vault Hunters builds without `Looter Affinity`, chest affinities can no longer be set as must-haves (any migrated `looter_affinity` selection stays hidden and inactive there, and will activate if you later upgrade to a Vault Hunters build that supports `Looter Affinity`).
+
 ## 1.1.0
 
 ### Update Notifications

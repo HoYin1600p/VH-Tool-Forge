@@ -63,6 +63,17 @@ class PlannerTest {
     }
 
     @Test
+    void requiredFlagsIgnoresLegacyAffinities() {
+        Settings s = settings(BaseType.PICK);
+        s.flags.addAll(List.of(
+                StatIds.WOODEN_AFFINITY, StatIds.ORNATE_AFFINITY, StatIds.GILDED_AFFINITY,
+                StatIds.LIVING_AFFINITY, StatIds.COIN_AFFINITY,
+                StatIds.LOOTER_AFFINITY, StatIds.SMELTING));
+        assertEquals(Set.of(StatIds.LOOTER_AFFINITY, StatIds.SMELTING), Planner.requiredFlags(s, true));
+        assertEquals(Set.of(StatIds.SMELTING), Planner.requiredFlags(s, false));
+    }
+
+    @Test
     void resolveTickedUniqueUsesPoolOrMarksOverMaxLevel() {
         PackConfig.UniqueJewel u = new PackConfig.UniqueJewel(
                 "the_vault:kaleidoscope", "Kaleidoscope", new PackConfig.SizeRange(0, 0, 1),

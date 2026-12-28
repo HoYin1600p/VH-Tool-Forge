@@ -21,7 +21,7 @@ Press **,** (comma) to open the planner.
 - **Choose a tier and base type:** Chromatic Iron up to Prismatic, as pick, axe, shovel, hammer or sickle. Tool capacity comes from your pack.
 - **Enter target values:** Mining Speed, Item Quantity, Item Rarity, Trap Disarm, Copiously, Immortality, Durability, Reach and Hammer Size. Each one is the tool's total, base stats included.
 - **Rank your priorities:** set any stat to 1 for most important. Unranked stats share the lowest weight.
-- **Tick must-have yes/no stats:** affinities (including Looter Affinity), tool types, Smelting, Pulverizing and Hydrovoid. Soulbound counts as nice-to-have.
+- **Tick must-have yes/no stats:** Looter Affinity (when supported by your Vault Hunters version), tool types, Smelting, Pulverizing and Hydrovoid. Soulbound counts as nice-to-have.
 - **Add unique jewels** such as Kaleidoscope, Pax, Manabloom, Frozen Heart, Geode (+extra capacity) and Seeker's Eye, with their sizes or capacity bonus.
 - **Set limits:** an optional maximum jewel level (on legacy packs; VH 4.0.4 / 3.22.4 uses level-0 lean jewels), extra tool capacity support, and optional Tool Station crafting for missing jewels (stored jewels are always preferred over crafting for equivalent solutions).
 

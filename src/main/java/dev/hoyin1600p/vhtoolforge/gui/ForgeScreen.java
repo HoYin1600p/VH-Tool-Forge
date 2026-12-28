@@ -290,6 +290,6 @@ public final class ForgeScreen extends Screen {
 
     @Override
     public void removed() {
-        ctx.store.save();
+        ctx.store.flushBeforeUnload();
     }
 }

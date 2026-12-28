@@ -1,5 +1,8 @@
 package dev.hoyin1600p.vhtoolforge.stat;
 
+import java.util.List;
+import java.util.Set;
+
 /** The Vault Hunters gear attribute ids (registry paths) the planner knows about. */
 public final class StatIds {
     // Number stats
@@ -29,6 +32,13 @@ public final class StatIds {
     public static final String SMELTING = "smelting";
     public static final String PULVERIZING = "pulverizing";
     public static final String HYDROVOID = "hydrovoid";
+
+    /** The four individual chest affinities covered by {@link #LOOTER_AFFINITY}. */
+    public static final List<String> CHEST_AFFINITY_LIST = List.of(
+            WOODEN_AFFINITY, ORNATE_AFFINITY, GILDED_AFFINITY, LIVING_AFFINITY);
+
+    /** Unmodifiable set view of {@link #CHEST_AFFINITY_LIST}. */
+    public static final Set<String> CHEST_AFFINITIES = Set.copyOf(CHEST_AFFINITY_LIST);
 
     /** Jewel size attribute, read from the pack's unique jewel definitions. */
     public static final String JEWEL_SIZE = "jewel_size";

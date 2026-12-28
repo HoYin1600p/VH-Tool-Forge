@@ -2,10 +2,11 @@
   "homepage": "https://www.curseforge.com/minecraft/mc-mods/vh-tool-forge",
   "1.18.2": {
     "1.0.0": "Initial release",
-    "1.1.0": "Vault Hunters 4.0.4 & 3.22.4 support, update notifier, and reliability fixes"
+    "1.1.0": "Vault Hunters 4.0.4 & 3.22.4 support, update notifier, and reliability fixes",
+    "1.1.1": "Removed legacy chest & Coin Affinity GUI toggles (chest looting uses Looter Affinity)"
   },
   "promos": {
-    "1.18.2-latest": "1.1.0",
-    "1.18.2-recommended": "1.1.0"
+    "1.18.2-latest": "1.1.1",
+    "1.18.2-recommended": "1.1.1"
   }
 }

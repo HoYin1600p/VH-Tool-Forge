@@ -101,7 +101,7 @@ public final class ToolStacks {
                 if (mod != null) data.addModifier(VaultGearModifier.AffixType.SUFFIX, mod);
             }
             for (Stats.Flag f : Stats.FLAGS) {
-                if (f.niceToHave() && s.flags.contains(f.id())) {
+                if (f.selectable() && f.niceToHave() && s.flags.contains(f.id())) {
                     VaultGearModifier<?> mod = flagModifier(f.id());
                     if (mod != null) data.addModifier(VaultGearModifier.AffixType.SUFFIX, mod);
                 }

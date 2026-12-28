@@ -63,7 +63,7 @@ public final class Planner {
         return n.base();
     }
 
-    /** Must-have yes/no stats (ticked, not the base type's own, not nice-to-have). */
+    /** Must-have yes/no stats (ticked, not the base type's own, not nice-to-have), assuming Looter Affinity support. */
     public static Set<String> requiredFlags(Settings s) {
         return requiredFlags(s, true);
     }
@@ -76,7 +76,7 @@ public final class Planner {
         Set<String> out = new LinkedHashSet<>();
         String base = baseFlag(s);
         for (Stats.Flag f : Stats.FLAGS) {
-            if (f.baseOnly() || f.niceToHave() || f.id().equals(base)) continue;
+            if (!f.selectable() || f.baseOnly() || f.niceToHave() || f.id().equals(base)) continue;
             if (!includeLooter && StatIds.LOOTER_AFFINITY.equals(f.id())) continue;
             if (s.flags.contains(f.id())) out.add(f.id());
         }
@@ -107,7 +107,7 @@ public final class Planner {
             in.goals.add(new Solver.NumGoal(n.id(), t.value, base(s, n), weight(s, t.rank), n.jewelCap()));
         }
         in.requiredFlags.addAll(requiredFlags(s, safeSupportsLooter()));
-        for (Stats.Flag f : Stats.FLAGS) if (f.niceToHave() && s.flags.contains(f.id())) in.niceFlags.add(f.id());
+        for (Stats.Flag f : Stats.FLAGS) if (f.selectable() && f.niceToHave() && s.flags.contains(f.id())) in.niceFlags.add(f.id());
 
         Set<String> enabled = eligibleSourceKeys(store);
         for (Jewel j : store.jewels) {
