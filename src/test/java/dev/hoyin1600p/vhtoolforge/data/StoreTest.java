@@ -2,6 +2,7 @@ package dev.hoyin1600p.vhtoolforge.data;
 
 import dev.hoyin1600p.vhtoolforge.model.Jewel;
 import dev.hoyin1600p.vhtoolforge.model.Source;
+import dev.hoyin1600p.vhtoolforge.plan.Planner;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -9,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -1479,6 +1481,7 @@ class StoreTest {
                 """, StandardCharsets.UTF_8);
         Store chestStore = Store.loadFrom(chestFile, null, "local_chest_affinities", j -> true);
         assertFalse(chestStore.loadFailed);
+        assertFalse(chestStore.isDirty());
         assertEquals(3, chestStore.schemaVersion);
         assertTrue(chestStore.settings.flags.contains("looter_affinity"));
         assertTrue(chestStore.settings.flags.contains("smelting"));
@@ -1486,6 +1489,15 @@ class StoreTest {
         assertFalse(chestStore.settings.flags.contains("ornate_affinity"));
         assertTrue(chestStore.jewels.get(0).flags.contains("wooden_affinity"));
         assertTrue(chestStore.jewels.get(0).flags.contains("coin_affinity"));
+
+        // Save + reload idempotence and older-VH planner contract (unsupported Looter drops cleanly).
+        assertTrue(chestStore.saveTo(chestFile));
+        Store chestReloaded = Store.loadFrom(chestFile, null, "local_chest_affinities", j -> true);
+        assertEquals(3, chestReloaded.schemaVersion);
+        assertEquals(chestStore.settings.flags, chestReloaded.settings.flags);
+        assertEquals(Set.of("smelting"), Planner.requiredFlags(chestReloaded.settings, false));
+        assertEquals(Set.of("looter_affinity", "smelting"),
+                Planner.requiredFlags(chestReloaded.settings, true));
 
         Path coinOnlyFile = dir.resolve("local_coin_only.json");
         Files.writeString(coinOnlyFile, """
@@ -1497,6 +1509,7 @@ class StoreTest {
                 }
                 """, StandardCharsets.UTF_8);
         Store coinStore = Store.loadFrom(coinOnlyFile, null, "local_coin_only", j -> true);
+        assertFalse(coinStore.isDirty());
         assertFalse(coinStore.settings.flags.contains("coin_affinity"));
         assertFalse(coinStore.settings.flags.contains("looter_affinity"));
         assertTrue(coinStore.settings.flags.contains("hydrovoid"));
@@ -1506,13 +1519,38 @@ class StoreTest {
                 {
                   "schemaVersion": 3,
                   "settings": {
-                    "flags": ["wooden_affinity", "coin_affinity"]
-                  }
+                    "flags": ["gilded_affinity", "living_affinity", null, "coin_affinity", "looter_affinity", "smelting"]
+                  },
+                  "sources": [{"key": "src", "kind": "CONTAINER", "label": "Chest"}],
+                  "jewels": [
+                    {
+                      "id": "src|p1|1",
+                      "sourceKey": "src",
+                      "kind": "STORED",
+                      "size": 10,
+                      "flags": ["gilded_affinity", "living_affinity", "coin_affinity"],
+                      "snbt": "{}"
+                    }
+                  ],
+                  "plan": [
+                    {
+                      "id": "src|p1|1",
+                      "sourceKey": "src",
+                      "kind": "STORED",
+                      "size": 10,
+                      "flags": ["gilded_affinity", "living_affinity", "coin_affinity"],
+                      "snbt": "{}"
+                    }
+                  ]
                 }
                 """, StandardCharsets.UTF_8);
         Store mixedStore = Store.loadFrom(mixedFile, null, "local_mixed", j -> true);
-        assertFalse(mixedStore.settings.flags.contains("wooden_affinity"));
-        assertFalse(mixedStore.settings.flags.contains("coin_affinity"));
-        assertTrue(mixedStore.settings.flags.contains("looter_affinity"));
+        assertFalse(mixedStore.isDirty());
+        assertEquals(Set.of("looter_affinity", "smelting"), mixedStore.settings.flags);
+        assertEquals(Set.of("gilded_affinity", "living_affinity", "coin_affinity"),
+                mixedStore.jewels.get(0).flags);
+        assertNotNull(mixedStore.plan);
+        assertEquals(Set.of("gilded_affinity", "living_affinity", "coin_affinity"),
+                mixedStore.plan.get(0).flags);
     }
 }

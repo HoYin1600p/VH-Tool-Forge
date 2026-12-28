@@ -63,7 +63,7 @@ public final class Planner {
         return n.base();
     }
 
-    /** Must-have yes/no stats (ticked, not the base type's own, not nice-to-have). */
+    /** Must-have yes/no stats (ticked, not the base type's own, not nice-to-have), assuming Looter Affinity support. */
     public static Set<String> requiredFlags(Settings s) {
         return requiredFlags(s, true);
     }
