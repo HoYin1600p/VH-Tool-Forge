@@ -464,7 +464,8 @@ public final class Collector {
         }
 
         @Override
-        public void onStop(CollectEngine.StopReason reason, String parkedSlotLabel, int moved, int missing, int returned) {
+        public void onStop(CollectEngine.StopReason reason, String parkedSlotLabel,
+                           int moved, int missing, int returned) {
             String msg = formatStop(reason, parkedSlotLabel, moved, missing, returned);
             Store st = activeStore;
             screen = null;
@@ -485,12 +486,16 @@ public final class Collector {
         }
     }
 
-    private static String formatStop(CollectEngine.StopReason reason, String parkedSlotLabel, int moved, int missing, int returned) {
+    private static String formatStop(CollectEngine.StopReason reason, String parkedSlotLabel,
+                                     int moved, int missing, int returned) {
         String base = switch (reason) {
             case DONE -> {
-                String missingNote = missing > 0 ? I18n.get("message.vhtoolforge.collect_done_missing", missing) : "";
-                String returnedNote = returned > 0 ? I18n.get("message.vhtoolforge.collect_done_returned", returned, Text.jewels(returned)) : "";
-                yield I18n.get("message.vhtoolforge.collect_done", moved, Text.jewels(moved), missingNote, returnedNote);
+                String missingNote = missing > 0
+                        ? I18n.get("message.vhtoolforge.collect_done_missing", missing) : "";
+                String returnedNote = returned > 0
+                        ? I18n.get("message.vhtoolforge.collect_done_returned", returned, Text.jewels(returned)) : "";
+                yield I18n.get("message.vhtoolforge.collect_done",
+                        moved, Text.jewels(moved), missingNote, returnedNote);
             }
             case SCREEN_CLOSED -> I18n.get("message.vhtoolforge.stopped_screen_closed");
             case DEPOSIT_UNCERTAIN -> I18n.get("message.vhtoolforge.stopped_deposit_uncertain",

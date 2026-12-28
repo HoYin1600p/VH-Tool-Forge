@@ -158,7 +158,8 @@ public final class JewelReader {
                 }
             }
         }
-        List<ResourceLocation> uniques = data.get(ModGearAttributes.UNIQUE_ITEM_KEY, VaultGearAttributeTypeMerger.asList());
+        List<ResourceLocation> uniques = data.get(
+                ModGearAttributes.UNIQUE_ITEM_KEY, VaultGearAttributeTypeMerger.asList());
 
         target.size = sizeOpt.get();
         // LeanJewels.makeLean() does not copy itemLevel, and ToolItem.applyJewel() sets
@@ -172,7 +173,7 @@ public final class JewelReader {
         return true;
     }
 
-    /** Rebuilds the jewel's ItemStack from its stored NBT, for icons and tooltips; returns EMPTY if SNBT fails to parse. */
+    /** Rebuilds the jewel's ItemStack from its stored NBT; returns EMPTY if SNBT fails to parse. */
     public static ItemStack stackOf(Jewel j) {
         if (j == null || j.snbt == null) return ItemStack.EMPTY;
         try {
@@ -213,7 +214,7 @@ public final class JewelReader {
         return parsed != null && parsed.equals(tag);
     }
 
-    /** True if {@code tag} equals {@code parsedTarget}, falling back to {@code rawSnbt} string comparison only when unparsed. */
+    /** True if {@code tag} equals {@code parsedTarget}, falling back to {@code rawSnbt} when unparsed. */
     public static boolean matchesTag(CompoundTag tag, CompoundTag parsedTarget, String rawSnbt) {
         if (tag == null) return false;
         if (parsedTarget != null) return parsedTarget.equals(tag);

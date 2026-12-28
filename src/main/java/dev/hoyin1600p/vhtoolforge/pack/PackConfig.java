@@ -35,8 +35,9 @@ import java.util.function.Function;
  * and crafting recipes show up without code changes:
  * <ul>
  *   <li>{@code recipes/tool_recipes.json}: which tool materials and base types are craftable</li>
- *   <li>{@code unique_gear.json} + {@code gear_catalogue/gear_slots.json} (or legacy {@code gear_modifiers/unique.json})
- *       + optional {@code gear_catalogue/affixes.json} &amp; {@code gear/unique_effects.json}: unique jewels, sizes and effects</li>
+ *   <li>{@code unique_gear.json} + {@code gear_catalogue/gear_slots.json} (or legacy
+ *       {@code gear_modifiers/unique.json}) + optional {@code gear_catalogue/affixes.json} &amp;
+ *       {@code gear/unique_effects.json}: unique jewels, sizes and effects</li>
  *   <li>{@code recipes/jewel_crafting_recipes.json} + optional {@code gear_modifiers/jewel.json}:
  *       craftable flag jewels and fixed-value numeric jewels, their sizes and ingredients</li>
  * </ul>
@@ -184,7 +185,10 @@ public final class PackConfig {
         parseUniques(gear, mods, affixes, uniqueEffects);
     }
 
-    /** Builds the unique jewel list from legacy unique_gear.json and gear_modifiers/unique.json (either may be null). */
+    /**
+     * Builds the unique jewel list from legacy unique_gear.json and gear_modifiers/unique.json
+     * (either may be null).
+     */
     void parseUniques(JsonObject gear, JsonObject mods) {
         parseUniques(gear, mods, null, null);
     }

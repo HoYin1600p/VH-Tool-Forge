@@ -20,17 +20,23 @@ import java.util.UUID;
 
 /** Menu slot access, safe click dispatch, and optional Sophisticated Core reflection helpers. */
 final class MenuAccess {
-    private static final Class<?> SC_MENU_CLASS = resolveClass("net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase");
+    private static final Class<?> SC_MENU_CLASS =
+            resolveClass("net.p3pp3rf1y.sophisticatedcore.common.gui.StorageContainerMenuBase");
     private static final Field SC_REAL_SLOTS = resolveField(SC_MENU_CLASS, "realInventorySlots");
-    private static final Method SC_STORAGE_SLOT_COUNT = resolveMethod(SC_MENU_CLASS, "getNumberOfStorageInventorySlots");
-    private static final Method SC_SLOT_UPGRADE_CONTAINER = resolveMethod(SC_MENU_CLASS, "getSlotUpgradeContainer", Slot.class);
+    private static final Method SC_STORAGE_SLOT_COUNT =
+            resolveMethod(SC_MENU_CLASS, "getNumberOfStorageInventorySlots");
+    private static final Method SC_SLOT_UPGRADE_CONTAINER =
+            resolveMethod(SC_MENU_CLASS, "getSlotUpgradeContainer", Slot.class);
     private static final Method SC_GET_BLOCK_POS = resolveMethod(SC_MENU_CLASS, "getBlockPosition");
     private static final Method SC_IS_FIRST_LEVEL = resolveMethod(SC_MENU_CLASS, "isFirstLevelStorage");
     private static final Method SC_GET_STORAGE_WRAPPER = resolveMethod(SC_MENU_CLASS, "getStorageWrapper");
-    private static final Class<?> SC_STORAGE_WRAPPER_CLASS = resolveClass("net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper");
+    private static final Class<?> SC_STORAGE_WRAPPER_CLASS =
+            resolveClass("net.p3pp3rf1y.sophisticatedcore.api.IStorageWrapper");
     private static final Method SC_GET_CONTENTS_UUID = resolveMethod(SC_STORAGE_WRAPPER_CLASS, "getContentsUuid");
-    private static final Class<?> SC_SCREEN_CLASS = resolveClass("net.p3pp3rf1y.sophisticatedcore.client.gui.StorageScreenBase");
-    private static final Method SC_HANDLE_CLICK = resolveDeclaredMethod(SC_SCREEN_CLASS, "handleInventoryMouseClick", int.class, int.class, ClickType.class);
+    private static final Class<?> SC_SCREEN_CLASS =
+            resolveClass("net.p3pp3rf1y.sophisticatedcore.client.gui.StorageScreenBase");
+    private static final Method SC_HANDLE_CLICK = resolveDeclaredMethod(
+            SC_SCREEN_CLASS, "handleInventoryMouseClick", int.class, int.class, ClickType.class);
 
     static boolean isSophisticatedMenu(AbstractContainerMenu menu) {
         return SC_MENU_CLASS != null && SC_MENU_CLASS.isInstance(menu);
@@ -76,7 +82,8 @@ final class MenuAccess {
                     SC_HANDLE_CLICK.invoke(acs, slotIndex, mouseButton, type);
                     return true;
                 } catch (InvocationTargetException e) {
-                    VHToolForge.LOG.warn("Sophisticated native click failed at slot {}; not replaying via vanilla", slotIndex, e.getCause());
+                    VHToolForge.LOG.warn("Sophisticated native click failed at slot {}; not replaying via vanilla",
+                            slotIndex, e.getCause());
                     return false;
                 } catch (IllegalAccessException | IllegalArgumentException | LinkageError e) {
                     VHToolForge.LOG.debug("Sophisticated native click inaccessible", e);

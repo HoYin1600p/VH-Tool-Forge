@@ -54,7 +54,8 @@ public final class Icons {
             case StatIds.AXING -> ToolStacks.plainTool(ToolMaterial.CHROMATIC_IRON_INGOT, ToolType.AXE);
             case StatIds.SHOVELLING -> ToolStacks.plainTool(ToolMaterial.CHROMATIC_IRON_INGOT, ToolType.SHOVEL);
             case StatIds.REAPING -> ToolStacks.plainTool(ToolMaterial.CHROMATIC_IRON_INGOT, ToolType.SICKLE);
-            case StatIds.HAMMERING, StatIds.HAMMER_SIZE -> ToolStacks.plainTool(ToolMaterial.CHROMATIC_IRON_INGOT, ToolType.HAMMER);
+            case StatIds.HAMMERING, StatIds.HAMMER_SIZE ->
+                    ToolStacks.plainTool(ToolMaterial.CHROMATIC_IRON_INGOT, ToolType.HAMMER);
             default -> new ItemStack(Items.PAPER);
         });
     }

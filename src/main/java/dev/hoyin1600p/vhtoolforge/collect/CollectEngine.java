@@ -143,8 +143,7 @@ public final class CollectEngine {
     private final Host host;
     private final Deque<Jewel> queue = new ArrayDeque<>();
     private final List<Jewel> depositing = new ArrayList<>();
-    private final List<Jewel> lastCommittedBatch = new ArrayList<>();
-    private final List<Jewel> pendingSwapBatch = new ArrayList<>();
+    private final CommitState commitState = new CommitState();
 
     private boolean running;
     private Jewel current;
@@ -168,14 +167,6 @@ public final class CollectEngine {
     private int depositStartCount;
     private boolean swapRestoreAttempted;
     private boolean stopNoSpaceAfterPutBack;
-
-    private String lastCommittedFingerprint;
-    private String lastCommittedExactKey;
-    private int lastDepositBpSlot = -1;
-
-    private String pendingSwapFingerprint;
-    private String pendingSwapExactKey;
-    private int pendingSwapBpSlot = -1;
 
     private int restoreBpSlot = -1;
     private int restoreExpectedCount;
@@ -239,8 +230,7 @@ public final class CollectEngine {
         running = false;
         queue.clear();
         depositing.clear();
-        clearLastCommitted();
-        clearPendingSwap();
+        commitState.clearAll();
         current = null;
         phase = null;
         timer = 0;
@@ -268,20 +258,6 @@ public final class CollectEngine {
         missing = 0;
         returned = 0;
         uncertainDepositCount = 0;
-    }
-
-    private void clearLastCommitted() {
-        lastCommittedBatch.clear();
-        lastCommittedFingerprint = null;
-        lastCommittedExactKey = null;
-        lastDepositBpSlot = -1;
-    }
-
-    private void clearPendingSwap() {
-        pendingSwapBatch.clear();
-        pendingSwapFingerprint = null;
-        pendingSwapExactKey = null;
-        pendingSwapBpSlot = -1;
     }
 
     private boolean recordUncertainDeposit() {
@@ -357,16 +333,14 @@ public final class CollectEngine {
     private void next() {
         current = queue.poll();
         if (current == null) {
-            if (!lastCommittedBatch.isEmpty()) {
+            if (commitState.hasLastCommitted()) {
                 enter(Phase.FINAL_SETTLE, GAP);
             } else {
                 stop(StopReason.DONE);
             }
             return;
         }
-        if (!lastCommittedBatch.isEmpty()
-                && lastCommittedFingerprint != null
-                && lastCommittedFingerprint.equals(host.fingerprintOf(current))) {
+        if (commitState.matchesLastFingerprint(current, host)) {
             enter(Phase.SETTLE_BEFORE_PULL, Math.max(CONFIRM_TICKS, host.confirmTicks()));
             return;
         }
@@ -409,15 +383,12 @@ public final class CollectEngine {
         restoreExpectedExactKey = expectedExact;
         restoreExpectedCount = expectedCnt;
         if (isLateSwap) {
-            if (fromPendingSwap && !pendingSwapBatch.isEmpty()) {
-                List<Jewel> toRollback = new ArrayList<>(pendingSwapBatch);
-                moved = Math.max(0, moved - toRollback.size());
-                clearPendingSwap();
-                host.rollbackLastBatch(toRollback);
-            } else if (!lastCommittedBatch.isEmpty()) {
+            if (fromPendingSwap && commitState.hasPendingSwap()) {
+                rollbackPendingSwap(commitState.pendingSwapSize());
+            } else if (commitState.hasLastCommitted()) {
                 // Roll back immediately upon detecting a confirmed late swap so screen close or
                 // disconnect mid-RESTORE_VERIFY can never lose the rollback (and never double-rolls back).
-                rollbackLastCommitted(lastCommittedBatch.size());
+                rollbackLastCommitted(commitState.lastCommittedSize());
             }
         }
         host.leftClick(bpSlot);
@@ -425,80 +396,34 @@ public final class CollectEngine {
         enter(Phase.RESTORE_VERIFY, TIMEOUT);
     }
 
-    private boolean isLateSwapOnBackpack() {
-        if (lastCommittedBatch.isEmpty()
-                || lastCommittedFingerprint == null
-                || !host.isCursorBackpack()
-                || host.cursorCount() != 1
-                || !host.isValidSlot(lastDepositBpSlot)
-                || host.slotCount(lastDepositBpSlot) != lastCommittedBatch.size()) {
-            return false;
-        }
-        return lastCommittedExactKey != null
-                ? host.slotMatchesExactKey(lastDepositBpSlot, lastCommittedExactKey)
-                : host.slotMatchesJewel(lastDepositBpSlot, lastCommittedFingerprint);
-    }
-
-    private boolean isPendingSwapOnBackpack() {
-        if (pendingSwapBatch.isEmpty()
-                || pendingSwapFingerprint == null
-                || !host.isCursorBackpack()
-                || host.cursorCount() != 1
-                || !host.isValidSlot(pendingSwapBpSlot)
-                || host.slotCount(pendingSwapBpSlot) != pendingSwapBatch.size()) {
-            return false;
-        }
-        return pendingSwapExactKey != null
-                ? host.slotMatchesExactKey(pendingSwapBpSlot, pendingSwapExactKey)
-                : host.slotMatchesJewel(pendingSwapBpSlot, pendingSwapFingerprint);
-    }
-
-    private boolean matchesLastCommittedExact() {
-        if (lastCommittedBatch.isEmpty()
-                || lastCommittedFingerprint == null
-                || !host.isCursorJewel()
-                || !lastCommittedFingerprint.equals(host.cursorFingerprint())) {
-            return false;
-        }
-        return lastCommittedExactKey == null || lastCommittedExactKey.equals(host.cursorExactKey());
-    }
-
     private void rollbackLastCommitted(int maxCount) {
-        if (lastCommittedBatch.isEmpty()) return;
-        int rollbackCount = Math.max(0, Math.min(lastCommittedBatch.size(), maxCount));
-        if (rollbackCount <= 0) return;
-        int start = lastCommittedBatch.size() - rollbackCount;
-        List<Jewel> toRollback = new ArrayList<>(lastCommittedBatch.subList(start, lastCommittedBatch.size()));
+        List<Jewel> toRollback = commitState.takeLastCommittedRollback(maxCount);
+        if (toRollback.isEmpty()) return;
         moved = Math.max(0, moved - toRollback.size());
-        clearLastCommitted();
         host.rollbackLastBatch(toRollback);
     }
 
     private void rollbackPendingSwap(int maxCount) {
-        if (pendingSwapBatch.isEmpty()) return;
-        int rollbackCount = Math.max(0, Math.min(pendingSwapBatch.size(), maxCount));
-        if (rollbackCount <= 0) return;
-        int start = pendingSwapBatch.size() - rollbackCount;
-        List<Jewel> toRollback = new ArrayList<>(pendingSwapBatch.subList(start, pendingSwapBatch.size()));
+        List<Jewel> toRollback = commitState.takePendingSwapRollback(maxCount);
+        if (toRollback.isEmpty()) return;
         moved = Math.max(0, moved - toRollback.size());
-        clearPendingSwap();
         host.rollbackLastBatch(toRollback);
     }
 
     private void handleUnexpectedCursorAfterCommit() {
-        if (isLateSwapOnBackpack()) {
-            startRestoreVerify(lastDepositBpSlot, lastCommittedFingerprint, lastCommittedExactKey,
-                    lastCommittedBatch.size(), true, false);
+        if (commitState.isLateSwapOnBackpack(host)) {
+            startRestoreVerify(commitState.lastDepositBpSlot(), commitState.lastCommittedFingerprint(),
+                    commitState.lastCommittedExactKey(), commitState.lastCommittedSize(), true, false);
             return;
         }
-        if (matchesLastCommittedExact()
+        if (commitState.matchesLastCommittedExact(host)
                 && host.cursorCount() > 0
-                && host.cursorCount() <= lastCommittedBatch.size()) {
+                && host.cursorCount() <= commitState.lastCommittedSize()) {
             rollbackLastCommitted(host.cursorCount());
             stop(StopReason.BACKPACK_FULL);
             return;
         }
-        clearLastCommitted();
+        commitState.clearLastCommitted();
         stop(StopReason.CURSOR_BUSY);
     }
 
@@ -522,7 +447,7 @@ public final class CollectEngine {
             skipMissing();
             return;
         }
-        trackPendingSwapIfSameFingerprint();
+        commitState.promoteToPendingIfMatches(current, host);
         enter(Phase.WAIT_CURSOR, TIMEOUT);
     }
 
@@ -557,31 +482,13 @@ public final class CollectEngine {
         return true;
     }
 
-    private void trackPendingSwapIfSameFingerprint() {
-        // SETTLE_BEFORE_PULL already waited out confirmTicks with cursor empty, so clear
-        // lastCommittedBatch once the pull succeeded, retaining pendingSwapCheck through
-        // WAIT_CURSOR so delayed exact backpack swaps are still caught and restored.
-        if (!lastCommittedBatch.isEmpty()
-                && lastCommittedFingerprint != null
-                && current != null
-                && lastCommittedFingerprint.equals(host.fingerprintOf(current))) {
-            pendingSwapBatch.clear();
-            pendingSwapBatch.addAll(lastCommittedBatch);
-            pendingSwapFingerprint = lastCommittedFingerprint;
-            pendingSwapExactKey = lastCommittedExactKey;
-            pendingSwapBpSlot = lastDepositBpSlot;
-            clearLastCommitted();
-        }
-    }
-
     private void waitCursor() {
         if (host.isCursorEmpty()) {
             if (--timer <= 0) skipMissing();
             return;
         }
         if (checkLateSwapOrBounceBack()) return;
-        clearLastCommitted();
-        clearPendingSwap();
+        commitState.clearAll();
 
         List<Jewel> matched = plannedMatches();
         if (matched.isEmpty()) {
@@ -603,33 +510,23 @@ public final class CollectEngine {
     }
 
     private boolean checkLateSwapOrBounceBack() {
-        if (isLateSwapOnBackpack()) {
-            startRestoreVerify(lastDepositBpSlot, lastCommittedFingerprint, lastCommittedExactKey,
-                    lastCommittedBatch.size(), true, false);
+        if (commitState.isLateSwapOnBackpack(host)) {
+            startRestoreVerify(commitState.lastDepositBpSlot(), commitState.lastCommittedFingerprint(),
+                    commitState.lastCommittedExactKey(), commitState.lastCommittedSize(), true, false);
             return true;
         }
-        if (isPendingSwapOnBackpack()) {
-            startRestoreVerify(pendingSwapBpSlot, pendingSwapFingerprint, pendingSwapExactKey,
-                    pendingSwapBatch.size(), true, true);
+        if (commitState.isPendingSwapOnBackpack(host)) {
+            startRestoreVerify(commitState.pendingSwapBpSlot(), commitState.pendingSwapFingerprint(),
+                    commitState.pendingSwapExactKey(), commitState.pendingSwapSize(), true, true);
             return true;
         }
-        // Compare pendingSwapExactKey against dispatchedExactKey so legitimate fingerprint-fallback
-        // pulls (e.g. X1/X2 both pulling lean variant Y) are accepted without false rollbacks.
-        String expectedArrivedKey = dispatchedExactKey != null ? dispatchedExactKey : host.exactKeyOf(current);
-        if (!pendingSwapBatch.isEmpty()
-                && pendingSwapFingerprint != null
-                && pendingSwapExactKey != null
-                && host.isCursorJewel()
-                && pendingSwapFingerprint.equals(host.cursorFingerprint())
-                && pendingSwapExactKey.equals(host.cursorExactKey())
-                && current != null
-                && !pendingSwapExactKey.equals(expectedArrivedKey)) {
-            rollbackPendingSwap(Math.min(pendingSwapBatch.size(), Math.max(1, host.cursorCount())));
+        if (commitState.isPendingBounceBack(current, dispatchedExactKey, host)) {
+            rollbackPendingSwap(Math.min(commitState.pendingSwapSize(), Math.max(1, host.cursorCount())));
             stop(StopReason.BACKPACK_FULL);
             return true;
         }
-        if (matchesLastCommittedExact()) {
-            rollbackLastCommitted(Math.min(lastCommittedBatch.size(), Math.max(1, host.cursorCount())));
+        if (commitState.matchesLastCommittedExact(host)) {
+            rollbackLastCommitted(Math.min(commitState.lastCommittedSize(), Math.max(1, host.cursorCount())));
             stop(StopReason.BACKPACK_FULL);
             return true;
         }
@@ -892,7 +789,8 @@ public final class CollectEngine {
         if (!matchesExpectedCursor()) {
             if (isExactSwapOnBackpack()) {
                 depositing.clear();
-                startRestoreVerify(depositBpSlot, expectedFingerprint, expectedExactKey, depositStartCount, false, false);
+                startRestoreVerify(depositBpSlot, expectedFingerprint, expectedExactKey,
+                        depositStartCount, false, false);
                 return;
             }
             depositing.clear();
@@ -940,7 +838,7 @@ public final class CollectEngine {
             return;
         }
         if (--timer <= 0) {
-            clearLastCommitted();
+            commitState.clearLastCommitted();
             stop(StopReason.DONE);
         }
     }
@@ -998,13 +896,9 @@ public final class CollectEngine {
         moved += n;
         depositing.clear();
         if (trackForLateBounce) {
-            lastCommittedBatch.clear();
-            lastCommittedBatch.addAll(batch);
-            lastCommittedFingerprint = expectedFingerprint;
-            lastCommittedExactKey = expectedExactKey;
-            lastDepositBpSlot = depositBpSlot;
+            commitState.recordCommitted(batch, expectedFingerprint, expectedExactKey, depositBpSlot);
         } else {
-            clearLastCommitted();
+            commitState.clearLastCommitted();
         }
         host.onCollected(batch);
     }

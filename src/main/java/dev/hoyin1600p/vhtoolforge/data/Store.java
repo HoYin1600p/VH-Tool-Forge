@@ -1,26 +1,17 @@
 package dev.hoyin1600p.vhtoolforge.data;
 
-import com.google.gson.JsonParseException;
 import dev.hoyin1600p.vhtoolforge.VHToolForge;
 import dev.hoyin1600p.vhtoolforge.model.Jewel;
 import dev.hoyin1600p.vhtoolforge.model.Settings;
 import dev.hoyin1600p.vhtoolforge.model.Source;
 import dev.hoyin1600p.vhtoolforge.model.SourceKeys;
 import dev.hoyin1600p.vhtoolforge.pack.PackConfig;
-import dev.hoyin1600p.vhtoolforge.util.JsonUtil;
 import dev.hoyin1600p.vhtoolforge.util.ModPaths;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.world.level.storage.LevelResource;
 
-import java.io.IOException;
-import java.io.Reader;
-import java.io.Writer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -73,13 +64,11 @@ public final class Store {
     private transient long dirtySince;
     private transient long nextRetryAt;
     private transient long revision;
-    private transient Path pendingLegacyRetirement;
+    transient Path pendingLegacyRetirement;
 
     enum FilePresence { MISSING, PRESENT, UNREADABLE }
 
     record SpResolution(String key, boolean ambiguousLegacy, int plainVer, boolean plainChecked) {}
-
-    private record LoadSource(Path path, boolean usingLegacy, Store blocked) {}
 
     private transient String worldKey;
     private static final Map<String, Store> PENDING_UNSAVED = new HashMap<>();
@@ -124,6 +113,11 @@ public final class Store {
         return worldKey;
     }
 
+    void assignWorldKey(String key) {
+        worldKey = key;
+        worldId = key;
+    }
+
     /** Retains a dirty, non-load-failed store so it can be retried after disconnect or world switch. */
     public static void retainIfUnsaved(Store s) {
         if (s != null && s.dirty && !s.loadFailed && s.worldKey != null) {
@@ -133,9 +127,7 @@ public final class Store {
 
     /** Flushes the currently loaded store, if any, without resolving or loading a world store. */
     public static void flushCurrent() {
-        if (current != null) {
-            current.flushBeforeUnload();
-        }
+        if (current != null) current.flushBeforeUnload();
     }
 
     /** Flushes and drops the currently loaded store and cached pack config so reconnect reloads fresh state. */
@@ -169,18 +161,14 @@ public final class Store {
     public static void retryPendingUnsaved() {
         if (PENDING_UNSAVED.isEmpty()) return;
         for (Store s : new ArrayList<>(PENDING_UNSAVED.values())) {
-            if (s != null && !s.loadFailed) {
-                s.flushIfDue();
-            }
+            if (s != null && !s.loadFailed) s.flushIfDue();
         }
     }
 
     static void retryPendingUnsavedTo(Path f) {
         if (PENDING_UNSAVED.isEmpty()) return;
         for (Store s : new ArrayList<>(PENDING_UNSAVED.values())) {
-            if (s != null && !s.loadFailed) {
-                s.flushIfDueTo(f);
-            }
+            if (s != null && !s.loadFailed) s.flushIfDueTo(f);
         }
     }
 
@@ -281,9 +269,7 @@ public final class Store {
             return loadMultiplayer(f, legacyPlain, key, reparser);
         }
         var sp = mc.getSingleplayerServer();
-        if (sp == null) {
-            return loadFrom(f, null, key, reparser, false);
-        }
+        if (sp == null) return loadFrom(f, null, key, reparser, false);
         String levelName = sp.getWorldData().getLevelName();
         Path root = sp.getWorldPath(LevelResource.ROOT).normalize();
         Path folderPath = root.getFileName();
@@ -298,181 +284,42 @@ public final class Store {
     }
 
     static Store loadMultiplayer(Path f, Path legacyPlain, String key, Predicate<Jewel> reparsed) {
-        Path legacy = null;
-        if (probeFile(f) == FilePresence.MISSING && legacyPlain != null && !legacyPlain.equals(f)
-                && probeFile(legacyPlain) == FilePresence.PRESENT) {
-            int ver = WorldKeyResolver.readSchemaVersion(legacyPlain);
-            if (ver == 0 || ver == 1) {
-                legacy = legacyPlain;
-            }
-        }
-        return loadFrom(f, legacy, key, reparsed, false);
+        return StoreIo.loadMultiplayer(f, legacyPlain, key, reparsed);
     }
 
     static Store loadFromCachedResolution(SpResolution res, Path f, Path savesDir, String levelName, String folder,
                                           String key, Path candidateLegacy, Predicate<Jewel> reparsed,
                                           Function<Path, String> levelNameReader) {
-        if (!res.plainChecked()) {
-            return loadSingleplayer(f, savesDir, levelName, folder, key, candidateLegacy, reparsed, levelNameReader);
-        }
-        int ver = res.plainVer();
-        if (ver >= 2 || ver < 0) {
-            return loadFrom(f, null, key, reparsed, false);
-        }
-        if (res.ambiguousLegacy()) {
-            return loadFrom(f, null, key, reparsed, true);
-        }
-        return loadFrom(f, candidateLegacy, key, reparsed, false);
+        return StoreIo.loadFromCachedResolution(res, f, savesDir, levelName, folder, key,
+                candidateLegacy, reparsed, levelNameReader);
     }
 
     static Store loadSingleplayer(Path f, Path savesDir, String levelName, String folder, String key,
                                   Path candidateLegacy, Predicate<Jewel> reparsed,
                                   Function<Path, String> levelNameReader) {
-        FilePresence fP = probeFile(f);
-        if (fP == FilePresence.UNREADABLE) {
-            return writeProtected(key, "Unreadable store file: " + f);
-        }
-        if (fP == FilePresence.PRESENT) {
-            int ver = WorldKeyResolver.readSchemaVersion(f);
-            if (ver >= 2 || ver < 0) {
-                return loadFrom(f, null, key, reparsed, false);
-            }
-        }
-        boolean ambiguous = folder != null && savesDir != null
-                && isAmbiguousLegacy(savesDir, levelName, folder, levelNameReader);
-        Path legacy = ambiguous ? null : candidateLegacy;
-        return loadFrom(f, legacy, key, reparsed, ambiguous);
+        return StoreIo.loadSingleplayer(f, savesDir, levelName, folder, key,
+                candidateLegacy, reparsed, levelNameReader);
     }
 
     static Store loadFrom(Path f, Path legacy, String key, Predicate<Jewel> reparsed) {
-        return loadFrom(f, legacy, key, reparsed, false);
+        return StoreIo.loadFrom(f, legacy, key, reparsed, false);
     }
 
     static Store loadFrom(Path f, Path legacy, String key, Predicate<Jewel> reparsed, boolean ambiguousLegacy) {
-        LoadSource ls = resolveLoadSource(f, legacy, key, ambiguousLegacy);
-        if (ls.blocked() != null) return ls.blocked();
-        if (ls.path() == null) return newStore(key);
-
-        Store s = readStoreJson(ls.path(), f, key);
-        if (s.loadFailed) return s;
-
-        Store rejected = checkLoadedSchema(s, ls.path(), key, ls.usingLegacy(), ambiguousLegacy);
-        if (rejected != null) return rejected;
-
-        s.worldKey = key;
-        s.worldId = key;
-        StoreMigration.validateAndSanitize(s);
-        if (s.schemaVersion < CURRENT_SCHEMA) {
-            applySchemaMigration(s, ls.path(), f, legacy, ls.usingLegacy(), reparsed);
-        } else {
-            s.needsRescan = s.hasSourcesNeedingRescan();
-        }
-        return s;
+        return StoreIo.loadFrom(f, legacy, key, reparsed, ambiguousLegacy);
     }
 
-    private static LoadSource resolveLoadSource(Path f, Path legacy, String key, boolean ambiguousLegacy) {
-        FilePresence fP = probeFile(f);
-        if (fP == FilePresence.UNREADABLE) {
-            return new LoadSource(null, false, writeProtected(key, "Unreadable store file: " + f));
-        }
-        FilePresence legacyP = (!ambiguousLegacy && fP == FilePresence.MISSING && legacy != null && !legacy.equals(f))
-                ? probeFile(legacy) : FilePresence.MISSING;
-        if (legacyP == FilePresence.UNREADABLE) {
-            return new LoadSource(null, false, writeProtected(key, "Unreadable legacy store file: " + legacy));
-        }
-        boolean usingLegacy = legacyP == FilePresence.PRESENT;
-        Path source = fP == FilePresence.PRESENT ? f : (usingLegacy ? legacy : null);
-        return new LoadSource(source, usingLegacy, null);
-    }
-
-    private static Store readStoreJson(Path source, Path f, String key) {
-        try (Reader r = Files.newBufferedReader(source, StandardCharsets.UTF_8)) {
-            Store s = JsonUtil.PRETTY_GSON.fromJson(r, Store.class);
-            if (s == null) throw new JsonParseException("Empty store file");
-            return s;
-        } catch (Exception e) {
-            VHToolForge.LOG.error("Could not read {}; starting empty", source, e);
-            backupCorrupt(source, f);
-            Store empty = newStore(key);
-            empty.loadFailed = true;
-            empty.loadError = e.getMessage() != null ? e.getMessage() : e.toString();
-            return empty;
-        }
-    }
-
-    private static void backupCorrupt(Path source, Path f) {
-        try {
-            if (f.getParent() != null) Files.createDirectories(f.getParent());
-            Files.copy(source, f.resolveSibling(f.getFileName() + ".corrupt-" + System.currentTimeMillis()),
-                    StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException copyEx) {
-            VHToolForge.LOG.warn("Could not back up corrupt store {}", source, copyEx);
-        }
-    }
-
-    private static Store checkLoadedSchema(Store s, Path source, String key,
-                                           boolean usingLegacy, boolean ambiguousLegacy) {
-        // Legacy filename fallback is strictly for v1 stores; never claim another world's v2+ store.
-        if (usingLegacy && s.schemaVersion >= 2) return newStore(key);
-        // When sibling worlds collide on the legacy filename, never migrate or overwrite a v1 file in place.
-        if (ambiguousLegacy && s.schemaVersion < 2) {
-            VHToolForge.LOG.warn("Skipping ambiguous legacy v1 store {} for key {}", source, key);
-            return writeProtected(key, "Ambiguous legacy v1 store preserved untouched.");
-        }
-        if (s.schemaVersion < 0) {
-            VHToolForge.LOG.warn("Invalid negative store schema v{} in {}; refusing to overwrite",
-                    s.schemaVersion, source);
-            return writeProtected(key, "Invalid negative store schema version " + s.schemaVersion);
-        }
-        if (s.schemaVersion > CURRENT_SCHEMA) {
-            VHToolForge.LOG.warn("Unsupported newer store schema v{} in {} (supported up to v{}); refusing to overwrite",
-                    s.schemaVersion, source, CURRENT_SCHEMA);
-            return writeProtected(key, "Unsupported newer store schema v" + s.schemaVersion
-                    + " (supported up to v" + CURRENT_SCHEMA + ").");
-        }
-        return null;
-    }
-
-    private static void applySchemaMigration(Store s, Path source, Path f, Path legacy,
-                                             boolean usingLegacy, Predicate<Jewel> reparsed) {
-        try {
-            if (f.getParent() != null) Files.createDirectories(f.getParent());
-            String bakSuffix = ".v" + (s.schemaVersion <= 1 ? 1 : s.schemaVersion) + ".bak";
-            Files.copy(source, f.resolveSibling(f.getFileName() + bakSuffix), StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
-            VHToolForge.LOG.warn("Could not back up pre-migration store {}", source, e);
-        }
-        if (!StoreMigration.migrate(s, reparsed)) return;
-        boolean saved = s.saveTo(f);
-        if (usingLegacy && (!saved || !retireLegacy(legacy))) {
-            s.pendingLegacyRetirement = legacy;
-        }
-    }
-
-    private static boolean retireLegacy(Path legacy) {
-        if (legacy == null || !Files.exists(legacy)) return true;
-        try {
-            Files.move(legacy, legacy.resolveSibling(legacy.getFileName() + ".migrated-v1"),
-                    StandardCopyOption.REPLACE_EXISTING);
-            return true;
-        } catch (IOException e) {
-            VHToolForge.LOG.warn("Could not retire migrated legacy store {}", legacy, e);
-            return false;
-        }
-    }
-
-    private static Store writeProtected(String key, String reason) {
+    static Store writeProtected(String key, String reason) {
         Store blocked = newStore(key);
         blocked.loadFailed = true;
         blocked.loadError = reason;
         return blocked;
     }
 
-    private static Store newStore(String key) {
+    static Store newStore(String key) {
         Store s = new Store();
         s.schemaVersion = CURRENT_SCHEMA;
-        s.worldKey = key;
-        s.worldId = key;
+        s.assignWorldKey(key);
         StoreMigration.ensureCollections(s);
         return s;
     }
@@ -512,11 +359,14 @@ public final class Store {
         return revision;
     }
 
-    /** Performs one immediate best-effort save if dirty and not load-failed; returns true if no unsaved state remains. */
+    /**
+     * Performs one immediate best-effort save if dirty and not load-failed;
+     * returns true if no unsaved state remains.
+     */
     public boolean flushBeforeUnload() {
         if (loadFailed) return false;
         if (!dirty) return true;
-        return saveTo(file(worldKey));
+        return flushBeforeUnloadTo(file(worldKey));
     }
 
     boolean flushBeforeUnloadTo(Path f) {
@@ -564,40 +414,22 @@ public final class Store {
             return false;
         }
         if (worldKey != null) worldId = worldKey;
-        try {
-            if (f.getParent() != null) Files.createDirectories(f.getParent());
-            if (Files.isRegularFile(f)) {
-                try {
-                    Files.copy(f, f.resolveSibling(f.getFileName() + ".bak"), StandardCopyOption.REPLACE_EXISTING);
-                } catch (IOException ignored) {
-                }
-            }
-            Path tmp = f.resolveSibling(f.getFileName() + ".tmp");
-            try (Writer w = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
-                JsonUtil.PRETTY_GSON.toJson(this, w);
-            }
-            try {
-                Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
-            }
-            dirty = false;
-            nextRetryAt = 0L;
-            if (worldKey != null && PENDING_UNSAVED.get(worldKey) == this) {
-                PENDING_UNSAVED.remove(worldKey);
-            }
-            if (pendingLegacyRetirement != null && retireLegacy(pendingLegacyRetirement)) {
-                pendingLegacyRetirement = null;
-            }
-            return true;
-        } catch (Exception e) {
+        if (!StoreIo.writeAtomic(this, f)) {
             long now = System.currentTimeMillis();
             dirty = true;
             dirtySince = now;
             nextRetryAt = now + SAVE_RETRY_MS;
-            VHToolForge.LOG.error("Could not save {}", f, e);
             return false;
         }
+        dirty = false;
+        nextRetryAt = 0L;
+        if (worldKey != null && PENDING_UNSAVED.get(worldKey) == this) {
+            PENDING_UNSAVED.remove(worldKey);
+        }
+        if (pendingLegacyRetirement != null && StoreIo.retireLegacy(pendingLegacyRetirement)) {
+            pendingLegacyRetirement = null;
+        }
+        return true;
     }
 
     /** The scanned storage with this key, or null. */
@@ -625,7 +457,8 @@ public final class Store {
         replaceSourceKeysTo(src, found, aliasKeys, false, f);
     }
 
-    void replaceSourceKeysTo(Source src, List<Jewel> found, Collection<String> aliasKeys, boolean forceDisabled, Path f) {
+    void replaceSourceKeysTo(Source src, List<Jewel> found, Collection<String> aliasKeys,
+                             boolean forceDisabled, Path f) {
         replaceSourceKeysTo(src, found, aliasKeys, forceDisabled, f, activePlayerUuid());
     }
 
@@ -634,44 +467,46 @@ public final class Store {
         Set<String> keysToRemove = new LinkedHashSet<>();
         if (src.key != null) keysToRemove.add(src.key);
         if (aliasKeys != null) {
-            for (String alias : aliasKeys) {
-                if (alias != null) keysToRemove.add(alias);
-            }
+            for (String alias : aliasKeys) if (alias != null) keysToRemove.add(alias);
         }
-        Source exactOld = source(src.key);
-        if (exactOld != null) {
-            src.enabled = exactOld.enabled;
-        } else {
-            boolean matchedAlias = false;
-            boolean anyAliasEnabled = false;
-            for (Source s : sources) {
-                if (s != null && keysToRemove.contains(s.key)) {
-                    matchedAlias = true;
-                    if (s.enabled) anyAliasEnabled = true;
-                }
-            }
-            if (matchedAlias) src.enabled = anyAliasEnabled;
-        }
-        if (forceDisabled) {
-            src.enabled = false;
-        }
+        src.enabled = resolveReplacedEnabled(src, keysToRemove, forceDisabled);
         sources.removeIf(s -> s != null && keysToRemove.contains(s.key));
         src.needsRescan = false;
         src.legacyEnderChecked = true;
         sources.add(src);
         jewels.removeIf(j -> j != null && keysToRemove.contains(j.sourceKey));
         jewels.addAll(found);
-        if (plan != null && src.key != null && isPlanOwnedBy(activeUuid)
-                && !SourceKeys.isForeignEnderChestKey(src.key, activeUuid)) {
-            for (Jewel pj : plan) {
-                if (pj != null && pj.sourceKey != null && keysToRemove.contains(pj.sourceKey)) {
-                    pj.sourceKey = src.key;
-                }
-            }
-        }
+        rekeyPlanAfterReplace(src.key, keysToRemove, activeUuid);
         needsRescan = hasSourcesNeedingRescan();
         revision++;
         saveTo(f);
+    }
+
+    private boolean resolveReplacedEnabled(Source src, Set<String> keysToRemove, boolean forceDisabled) {
+        if (forceDisabled) return false;
+        Source exactOld = source(src.key);
+        if (exactOld != null) return exactOld.enabled;
+        boolean matchedAlias = false;
+        boolean anyAliasEnabled = false;
+        for (Source s : sources) {
+            if (s != null && keysToRemove.contains(s.key)) {
+                matchedAlias = true;
+                if (s.enabled) anyAliasEnabled = true;
+            }
+        }
+        return matchedAlias ? anyAliasEnabled : src.enabled;
+    }
+
+    private void rekeyPlanAfterReplace(String newKey, Set<String> keysToRemove, String activeUuid) {
+        if (plan == null || newKey == null || !isPlanOwnedBy(activeUuid)
+                || SourceKeys.isForeignEnderChestKey(newKey, activeUuid)) {
+            return;
+        }
+        for (Jewel pj : plan) {
+            if (pj != null && pj.sourceKey != null && keysToRemove.contains(pj.sourceKey)) {
+                pj.sourceKey = newKey;
+            }
+        }
     }
 
     /** Removes a storage and the jewels scanned from it. */
@@ -706,16 +541,20 @@ public final class Store {
         save();
     }
 
-    /** True if the locked plan may be collected by {@code playerUuid}; returns false for unowned or foreign plans on {@code server_*}. */
+    /**
+     * True if the locked plan may be collected by {@code playerUuid};
+     * returns false for unowned or foreign plans on {@code server_*}.
+     */
     public boolean isPlanOwnedBy(String playerUuid) {
         String wk = worldKey != null ? worldKey : worldId;
-        if (plan == null || wk == null || !wk.startsWith(SourceKeys.SERVER_PREFIX)) {
-            return true;
-        }
+        if (plan == null || wk == null || !wk.startsWith(SourceKeys.SERVER_PREFIX)) return true;
         return planOwnerUuid != null && planOwnerUuid.equals(playerUuid);
     }
 
-    /** True if the locked plan belongs to the active player (returns false for unowned or foreign plans on {@code server_*}). */
+    /**
+     * True if the locked plan belongs to the active player
+     * (returns false for unowned or foreign plans on {@code server_*}).
+     */
     public boolean isPlanOwnedByCurrentPlayer() {
         return isPlanOwnedBy(activePlayerUuid());
     }
@@ -740,34 +579,26 @@ public final class Store {
      */
     public boolean removeMatchingJewel(Jewel target, Function<Jewel, String> fingerprinter) {
         if (target == null || jewels.isEmpty()) return false;
-        if (target.id != null) {
-            for (int i = 0; i < jewels.size(); i++) {
-                Jewel j = jewels.get(i);
-                if (target.id.equals(j.id) && Objects.equals(target.sourceKey, j.sourceKey)) {
-                    jewels.remove(i);
-                    return true;
-                }
-            }
+        if (target.id != null && removeFirst(j -> target.id.equals(j.id)
+                && Objects.equals(target.sourceKey, j.sourceKey))) {
+            return true;
         }
-        if (target.snbt != null) {
-            for (int i = 0; i < jewels.size(); i++) {
-                Jewel j = jewels.get(i);
-                if (Objects.equals(target.sourceKey, j.sourceKey) && target.snbt.equals(j.snbt)) {
-                    jewels.remove(i);
-                    return true;
-                }
-            }
+        if (target.snbt != null && removeFirst(j -> Objects.equals(target.sourceKey, j.sourceKey)
+                && target.snbt.equals(j.snbt))) {
+            return true;
         }
-        if (fingerprinter != null) {
-            String targetFp = fingerprinter.apply(target);
-            if (targetFp != null) {
-                for (int i = 0; i < jewels.size(); i++) {
-                    Jewel j = jewels.get(i);
-                    if (Objects.equals(target.sourceKey, j.sourceKey) && targetFp.equals(fingerprinter.apply(j))) {
-                        jewels.remove(i);
-                        return true;
-                    }
-                }
+        if (fingerprinter == null) return false;
+        String targetFp = fingerprinter.apply(target);
+        if (targetFp == null) return false;
+        return removeFirst(j -> Objects.equals(target.sourceKey, j.sourceKey)
+                && targetFp.equals(fingerprinter.apply(j)));
+    }
+
+    private boolean removeFirst(Predicate<Jewel> match) {
+        for (int i = 0; i < jewels.size(); i++) {
+            if (match.test(jewels.get(i))) {
+                jewels.remove(i);
+                return true;
             }
         }
         return false;

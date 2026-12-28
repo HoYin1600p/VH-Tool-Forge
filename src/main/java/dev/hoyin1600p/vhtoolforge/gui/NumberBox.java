@@ -19,8 +19,8 @@ final class NumberBox {
         return create(font, x, y, w, value, "[0-9]*", onChange, NumberBox::normalizeInt);
     }
 
-    private static EditBox create(Font font, int x, int y, int w, String value, String regex,
-                                  Consumer<String> onChange, UnaryOperator<String> onBlur) {
+    static EditBox create(Font font, int x, int y, int w, String value, String regex,
+                          Consumer<String> onChange, UnaryOperator<String> onBlur) {
         EditBox box = new EditBox(font, x, y, w, 14, TextComponent.EMPTY) {
             @Override
             public void setFocus(boolean focused) {

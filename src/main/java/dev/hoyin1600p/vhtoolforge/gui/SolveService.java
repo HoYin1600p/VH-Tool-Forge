@@ -46,27 +46,27 @@ final class SolveService {
     }
 
     /** True when the latest revision has finished solving without error. */
-    public boolean isUpToDate() {
+    boolean isUpToDate() {
         return !dirty && pending == null && result != null && resultRevision == revision;
     }
 
     /** The last solver error message, or null when the last solve succeeded. */
-    public String errorMessage() {
+    String errorMessage() {
         return errorMessage;
     }
 
     /** How many planned jewels {@link ToolStacks#builtChecked} could not apply to the preview tool. */
-    public int refusedCount() {
+    int refusedCount() {
         return refusedCount;
     }
 
     /** True when the latest tool preview built cleanly without throwing. */
-    public boolean isPreviewValid() {
+    boolean isPreviewValid() {
         return previewValid;
     }
 
     /** Error message from the latest failed tool preview build, or null. */
-    public String previewError() {
+    String previewError() {
         return previewError;
     }
 
@@ -89,68 +89,70 @@ final class SolveService {
 
     void tick() {
         if (pending != null && pending.isDone()) {
-            Solver.Result nextResult = null;
-            Throwable err = null;
-            try {
-                nextResult = pending.get();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                err = e;
-            } catch (ExecutionException | LinkageError | RuntimeException e) {
-                err = e;
-            }
-            pending = null;
-            if (pendingRevision == revision) {
-                if (err != null) {
-                    VHToolForge.LOG.error("Solver failed", err);
-                    result = null;
-                    solvedInput = null;
-                    solvedSettings = null;
-                    resultRevision = -1;
-                    refusedCount = 0;
-                    previewValid = false;
-                    previewError = null;
-                    errorMessage = SolveRunner.describeError(err);
-                    enteredTool = ItemStack.EMPTY;
-                    builtTool = ItemStack.EMPTY;
-                } else {
-                    result = nextResult;
-                    solvedInput = pendingInput;
-                    solvedSettings = pendingSettings;
-                    resultRevision = pendingRevision;
-                    errorMessage = null;
-                    rebuildPreviews();
-                }
-            } else {
-                if (err != null) VHToolForge.LOG.error("Solver failed", err);
-                dirty = true;
-            }
+            collectPending();
         }
         if (dirty && pending == null) {
-            dirty = false;
-            long rev = revision;
-            try {
-                Settings snap = SolveRunner.snapshot(store.settings);
-                Solver.Input in = Planner.input(store);
-                pendingRevision = rev;
-                pendingInput = in;
-                pendingSettings = snap;
-                errorMessage = null;
-                pending = SolveRunner.runAsync(in);
-            } catch (Exception | LinkageError e) {
-                VHToolForge.LOG.error("Solver failed", e);
-                result = null;
-                solvedInput = null;
-                solvedSettings = null;
-                resultRevision = -1;
-                refusedCount = 0;
-                previewValid = false;
-                previewError = null;
-                errorMessage = SolveRunner.describeError(e);
-                enteredTool = ItemStack.EMPTY;
-                builtTool = ItemStack.EMPTY;
-            }
+            startNextSolve();
         }
+    }
+
+    private void collectPending() {
+        Solver.Result nextResult = null;
+        Throwable err = null;
+        try {
+            nextResult = pending.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            err = e;
+        } catch (ExecutionException | LinkageError | RuntimeException e) {
+            err = e;
+        }
+        pending = null;
+        if (pendingRevision != revision) {
+            if (err != null) VHToolForge.LOG.error("Solver failed", err);
+            dirty = true;
+            return;
+        }
+        if (err != null) {
+            clearFailedState(err);
+            return;
+        }
+        result = nextResult;
+        solvedInput = pendingInput;
+        solvedSettings = pendingSettings;
+        resultRevision = pendingRevision;
+        errorMessage = null;
+        rebuildPreviews();
+    }
+
+    private void startNextSolve() {
+        dirty = false;
+        long rev = revision;
+        try {
+            Settings snap = SolveRunner.snapshot(store.settings);
+            Solver.Input in = Planner.input(store);
+            pendingRevision = rev;
+            pendingInput = in;
+            pendingSettings = snap;
+            errorMessage = null;
+            pending = SolveRunner.runAsync(in);
+        } catch (Exception | LinkageError e) {
+            clearFailedState(e);
+        }
+    }
+
+    private void clearFailedState(Throwable err) {
+        VHToolForge.LOG.error("Solver failed", err);
+        result = null;
+        solvedInput = null;
+        solvedSettings = null;
+        resultRevision = -1;
+        refusedCount = 0;
+        previewValid = false;
+        previewError = null;
+        errorMessage = SolveRunner.describeError(err);
+        enteredTool = ItemStack.EMPTY;
+        builtTool = ItemStack.EMPTY;
     }
 
     private void rebuildPreviews() {

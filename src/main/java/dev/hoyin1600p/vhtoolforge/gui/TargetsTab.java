@@ -122,7 +122,8 @@ final class TargetsTab {
         for (Stats.Num n : Stats.NUMS) {
             boolean off = n.hammerOnly() && !Planner.hammer(s);
             Settings.Target t = s.targets.get(n.id());
-            String val = t == null || t.value == null ? "" : Format.exactDecimal(n.toTyped(t.value), NumberBox.MAX_LENGTH);
+            String val = t == null || t.value == null ? ""
+                    : Format.exactDecimal(n.toTyped(t.value), NumberBox.MAX_LENGTH);
             Consumer<String> onChange = v -> {
                 Double d = parseDouble(v);
                 s.target(n.id()).value = d == null || d <= 0 ? null : n.fromTyped(d);
@@ -155,42 +156,24 @@ final class TargetsTab {
         boolean addsCap = sr.addsCapacity();
         String initial = String.valueOf(addsCap ? -rawSize : rawSize);
         String regex = addsCap || sr.min() >= 0 ? "[0-9]*" : "-?[0-9]*";
-        EditBox box = new EditBox(ctx.font, sizeBoxX(u), 0, 30, 14, TextComponent.EMPTY) {
-            private void snapOnBlur() {
-                Integer parsed = parseInt(getValue());
-                int raw = parsed == null ? sr.min() : (addsCap ? -parsed : parsed);
-                int snapped = sr.clamp(raw);
-                String shown = String.valueOf(addsCap ? -snapped : snapped);
-                if (!shown.equals(getValue())) setValue(shown);
+        return NumberBox.create(ctx.font, sizeBoxX(u), 0, 30, initial, regex, v -> {
+            Integer n = parseInt(v);
+            s.unique(u.key()).size = n == null ? null : (addsCap ? -n : n);
+            ctx.changed();
+        }, cur -> {
+            Integer parsed = parseInt(cur);
+            int raw = parsed == null ? sr.min() : (addsCap ? -parsed : parsed);
+            int snapped = sr.clamp(raw);
+            String shown = String.valueOf(addsCap ? -snapped : snapped);
+            if (shown.equals(cur)) {
                 Settings.UniqueChoice choice = s.unique(u.key());
                 if (!Integer.valueOf(snapped).equals(choice.size)) {
                     choice.size = snapped;
                     ctx.changed();
                 }
             }
-
-            @Override
-            public void setFocus(boolean focused) {
-                boolean was = isFocused();
-                super.setFocus(focused);
-                if (was && !focused) snapOnBlur();
-            }
-
-            @Override
-            protected void onFocusedChanged(boolean focused) {
-                super.onFocusedChanged(focused);
-                if (!focused) snapOnBlur();
-            }
-        };
-        box.setMaxLength(NumberBox.MAX_LENGTH);
-        box.setValue(initial);
-        box.setFilter(str -> str.matches(regex));
-        box.setResponder(v -> {
-            Integer n = parseInt(v);
-            s.unique(u.key()).size = n == null ? null : (addsCap ? -n : n);
-            ctx.changed();
+            return shown;
         });
-        return box;
     }
 
     /** Unique row, right side: [Size/+Cap][box][range]. */
@@ -224,11 +207,13 @@ final class TargetsTab {
         int top = ctx.contentTop - ctx.scrollOf(Tab.TARGETS);
         int x = ctx.leftX;
         int y = top;
-        header(ctx.font, pose, I18n.get("gui.vhtoolforge.targets.header_stats_left"), I18n.get("gui.vhtoolforge.targets.header_stats_right"), x, y, ctx.leftW);
+        header(ctx.font, pose, I18n.get("gui.vhtoolforge.targets.header_stats_left"),
+                I18n.get("gui.vhtoolforge.targets.header_stats_right"), x, y, ctx.leftW);
         y += 14;
         Solver.Result result = ctx.solve.result();
         Solver.Input solvedInput = ctx.solve.solvedInput();
-        Solver.Totals totals = result == null || solvedInput == null ? null : Solver.totals(solvedInput, result.selected);
+        Solver.Totals totals = result == null || solvedInput == null
+                ? null : Solver.totals(solvedInput, result.selected);
         NumCols cols = numCols();
         for (Stats.Num n : Stats.NUMS) {
             drawNumRow(pose, mx, my, n, y, totals, cols);
@@ -240,20 +225,23 @@ final class TargetsTab {
         }
 
         y += 4;
-        header(ctx.font, pose, I18n.get("gui.vhtoolforge.targets.header_flags_left"), I18n.get("gui.vhtoolforge.targets.header_flags_right"), x, y, ctx.leftW);
+        header(ctx.font, pose, I18n.get("gui.vhtoolforge.targets.header_flags_left"),
+                I18n.get("gui.vhtoolforge.targets.header_flags_right"), x, y, ctx.leftW);
         y += 14;
         drawFlagGrid(pose, y, totals);
         y += flagGridHeight();
 
         y += 4;
-        header(ctx.font, pose, I18n.get("gui.vhtoolforge.targets.header_unique_left"), I18n.get("gui.vhtoolforge.targets.header_unique_right"), x, y, ctx.leftW);
+        header(ctx.font, pose, I18n.get("gui.vhtoolforge.targets.header_unique_left"),
+                I18n.get("gui.vhtoolforge.targets.header_unique_right"), x, y, ctx.leftW);
         y += 14;
         for (PackConfig.UniqueJewel u : ctx.pack.uniques) {
             drawUniqueRow(pose, u, y);
             y += 22;
         }
         y += 6;
-        for (FormattedCharSequence l : ctx.font.split(new TranslatableComponent("gui.vhtoolforge.targets.footnote"), Math.max(40, ctx.leftW - 8))) {
+        Component footnote = new TranslatableComponent("gui.vhtoolforge.targets.footnote");
+        for (FormattedCharSequence l : ctx.font.split(footnote, Math.max(40, ctx.leftW - 8))) {
             ctx.font.draw(pose, l, x + 4, y, FOOTNOTE);
             y += 10;
         }
@@ -267,7 +255,8 @@ final class TargetsTab {
         String label = I18n.get("gui.vhtoolforge.targets.craft_stats");
         fill(pose, x, y, x + ctx.leftW, y + 17, ROW);
         checkbox(pose, x + 6, y + 2, s.craftStatJewels);
-        ctx.font.draw(pose, ctx.font.plainSubstrByWidth(label, Math.max(20, ctx.leftW - 28)), x + 22, y + 5, s.craftStatJewels ? WHITE : DIM);
+        String shownCraft = ctx.font.plainSubstrByWidth(label, Math.max(20, ctx.leftW - 28));
+        ctx.font.draw(pose, shownCraft, x + 22, y + 5, s.craftStatJewels ? WHITE : DIM);
         ctx.hit(x, y, ctx.leftW, 17, () -> {
             s.craftStatJewels = !s.craftStatJewels;
             ctx.changed();
@@ -287,7 +276,8 @@ final class TargetsTab {
         Settings s = ctx.s;
         int x = ctx.leftX;
         boolean off = n.hammerOnly() && !Planner.hammer(s);
-        boolean hover = mx >= x && mx < x + ctx.leftW && my >= y && my < y + 19 && my >= ctx.contentTop && my < ctx.contentBottom;
+        boolean hover = mx >= x && mx < x + ctx.leftW && my >= y && my < y + 19
+                && my >= ctx.contentTop && my < ctx.contentBottom;
         fill(pose, x, y, x + ctx.leftW, y + 19, hover ? ROW_HOVER : ROW);
         Icons.draw(pose, n.id(), x + 4, y + 2);
         int color = off ? DISABLED : BLACK | n.color();
@@ -339,12 +329,14 @@ final class TargetsTab {
             final int ry = y;
             ctx.hit(px, y + 2, rankW, 15, () -> dropdown.open(n.id(), px, ry + 17),
                     () -> List.of(new TranslatableComponent("tooltip.vhtoolforge.priority"),
-                            new TranslatableComponent("tooltip.vhtoolforge.priority_note").withStyle(ChatFormatting.GRAY)));
+                            new TranslatableComponent("tooltip.vhtoolforge.priority_note")
+                                    .withStyle(ChatFormatting.GRAY)));
         }
     }
 
     /** The tool's total for this stat, with a progress bar toward the target when there is one. */
-    private void drawNumResult(PoseStack pose, Stats.Num n, Settings.Target t, int rx, int textW, int y, Solver.Totals totals) {
+    private void drawNumResult(PoseStack pose, Stats.Num n, Settings.Target t, int rx,
+                               int textW, int y, Solver.Totals totals) {
         int x = ctx.leftX;
         int rw = x + ctx.leftW - 6 - rx;
         double total = Planner.base(ctx.s, n) + totals.nums.getOrDefault(n.id(), 0.0);
@@ -402,7 +394,8 @@ final class TargetsTab {
         return new FlagStatus("✘", BAD);
     }
 
-    private void drawFlagTile(PoseStack pose, Stats.Flag f, int tx, int ty, int tileW, boolean locked, Solver.Totals totals) {
+    private void drawFlagTile(PoseStack pose, Stats.Flag f, int tx, int ty, int tileW,
+                              boolean locked, Solver.Totals totals) {
         Settings s = ctx.s;
         boolean on = locked || s.flags.contains(f.id());
         int fc = BLACK | f.color();
@@ -412,13 +405,19 @@ final class TargetsTab {
         if (!on) fill(pose, tx + 3, ty + 2, tx + 19, ty + 18, SHADE_HEAVY);
         ctx.font.drawShadow(pose, f.name(), tx + 22, ty + 6, on ? fc : FLAG_OFF);
         FlagStatus st = flagStatus(f, locked, on, totals);
-        if (!st.text().isEmpty()) ctx.font.draw(pose, st.text(), tx + tileW - 4 - ctx.font.width(st.text()), ty + 6, st.color());
+        if (!st.text().isEmpty()) {
+            ctx.font.draw(pose, st.text(), tx + tileW - 4 - ctx.font.width(st.text()), ty + 6, st.color());
+        }
         if (!locked) {
             List<Component> tip = new ArrayList<>();
             tip.add(new TextComponent(f.name()).withStyle(st2 -> st2.withColor(TextColor.fromRgb(f.color()))));
-            tip.add(new TranslatableComponent(f.niceToHave() ? "tooltip.vhtoolforge.flag_nice" : "tooltip.vhtoolforge.flag_must").withStyle(ChatFormatting.GRAY));
+            String modeKey = f.niceToHave() ? "tooltip.vhtoolforge.flag_nice" : "tooltip.vhtoolforge.flag_must";
+            tip.add(new TranslatableComponent(modeKey).withStyle(ChatFormatting.GRAY));
             Craft c = ctx.pack.crafts.get(f.id());
-            if (c != null) tip.add(new TranslatableComponent("tooltip.vhtoolforge.flag_craft", c.size()).withStyle(ChatFormatting.DARK_GRAY));
+            if (c != null) {
+                tip.add(new TranslatableComponent("tooltip.vhtoolforge.flag_craft", c.size())
+                        .withStyle(ChatFormatting.DARK_GRAY));
+            }
             ctx.hit(tx, ty, tileW, 20, () -> {
                 if (!s.flags.remove(f.id())) s.flags.add(f.id());
                 ctx.changed();
@@ -449,9 +448,13 @@ final class TargetsTab {
             return;
         }
 
-        String sizeWord = I18n.get(u.size().addsCapacity() ? "gui.vhtoolforge.targets.cap_label" : "gui.vhtoolforge.targets.size_label");
+        String sizeWord = I18n.get(u.size().addsCapacity()
+                ? "gui.vhtoolforge.targets.cap_label"
+                : "gui.vhtoolforge.targets.size_label");
         String sizeTxt = uniqueRangeText(u.size());
-        int sizeLeft = u.size().fixed() ? x + leftW - 8 - ctx.font.width(sizeTxt) : sizeBoxX(u) - 6 - ctx.font.width(sizeWord);
+        int sizeLeft = u.size().fixed()
+                ? x + leftW - 8 - ctx.font.width(sizeTxt)
+                : sizeBoxX(u) - 6 - ctx.font.width(sizeWord);
         int nameMax = Math.max(30, sizeLeft - (x + 40) - 6);
         String shownName = ctx.font.plainSubstrByWidth(u.name(), nameMax);
         ctx.font.drawShadow(pose, shownName, x + 40, y + 7, on ? UNIQUE : UNIQUE_OFF);
@@ -460,13 +463,10 @@ final class TargetsTab {
         int effW = sizeLeft - 10 - effX;
         if (effW >= 20) {
             String effText = String.join(", ", effectNames(u));
-            String shown = ctx.font.plainSubstrByWidth(effText, effW);
-            if (shown.length() < effText.length()) {
-                shown = ctx.font.plainSubstrByWidth(effText, Math.max(0, effW - ctx.font.width("…"))) + "…";
-            }
-            ctx.font.draw(pose, shown, effX, y + 7, DIM);
+            ctx.font.draw(pose, GuiDraw.ellipsize(ctx.font, effText, effW), effX, y + 7, DIM);
         }
-        ctx.font.draw(pose, sizeTxt, x + leftW - 8 - ctx.font.width(sizeTxt), y + 7, u.size().addsCapacity() ? GOOD : u.size().fixed() ? SIZE_FIXED : DIM);
+        int sizeColor = u.size().addsCapacity() ? GOOD : u.size().fixed() ? SIZE_FIXED : DIM;
+        ctx.font.draw(pose, sizeTxt, x + leftW - 8 - ctx.font.width(sizeTxt), y + 7, sizeColor);
         if (!u.size().fixed()) ctx.font.draw(pose, sizeWord, sizeLeft, y + 7, DIM);
         int hitW = Math.max(40, sizeLeft - x - 4);
         ctx.hit(x, y, hitW, 21, () -> {
@@ -476,10 +476,17 @@ final class TargetsTab {
     }
 
     private List<Component> uniqueTooltip(PackConfig.UniqueJewel u, Jewel stand) {
-        List<Component> tip = new ArrayList<>(ToolStacks.jewelStack(stand).getTooltipLines(ctx.minecraft.player, TooltipFlag.Default.NORMAL));
+        ItemStack stack = ToolStacks.jewelStack(stand);
+        List<Component> tip = new ArrayList<>(
+                stack.getTooltipLines(ctx.minecraft.player, TooltipFlag.Default.NORMAL));
         for (String extra : u.extras()) tip.add(new TextComponent(extra).withStyle(ChatFormatting.GRAY));
-        if (u.lore() != null) tip.add(new TextComponent(u.lore()).withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
-        if (!u.sizeKnown()) tip.add(new TranslatableComponent("tooltip.vhtoolforge.unique_unknown_size").withStyle(ChatFormatting.YELLOW));
+        if (u.lore() != null) {
+            tip.add(new TextComponent(u.lore()).withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
+        }
+        if (!u.sizeKnown()) {
+            tip.add(new TranslatableComponent("tooltip.vhtoolforge.unique_unknown_size")
+                    .withStyle(ChatFormatting.YELLOW));
+        }
         return tip;
     }
 
@@ -495,7 +502,8 @@ final class TargetsTab {
         Jewel j = new Jewel();
         j.kind = Jewel.Kind.UNIQUE_TICKED;
         j.name = u.name();
-        j.size = u.size().fixed() ? u.size().min() : u.size().clamp(c != null && c.size != null ? c.size : u.size().min());
+        int desired = c != null && c.size != null ? c.size : u.size().min();
+        j.size = u.size().fixed() ? u.size().min() : u.size().clamp(desired);
         j.nums.putAll(u.nums());
         j.flags.addAll(u.flags());
         j.uniqueKey = u.key();
@@ -511,49 +519,83 @@ final class TargetsTab {
         int half = (ctx.rightW - 8) / 2;
         boolean compactHeight = ctx.height <= 260;
         int cardH = compactHeight ? 72 : 90;
-        toolCard(pose, x, y, half, cardH, I18n.get("gui.vhtoolforge.preview.as_entered"), ctx.solve.enteredTool());
-        toolCard(pose, x + half + 8, y, half, cardH, I18n.get("gui.vhtoolforge.preview.as_built"), ctx.solve.builtTool());
+        toolCard(pose, x, y, half, cardH,
+                I18n.get("gui.vhtoolforge.preview.as_entered"), ctx.solve.enteredTool());
+        toolCard(pose, x + half + 8, y, half, cardH,
+                I18n.get("gui.vhtoolforge.preview.as_built"), ctx.solve.builtTool());
         y += cardH + (compactHeight ? 4 : 6);
 
         int bw = (ctx.rightW - 16) / 3;
         int statH = compactHeight ? 28 : 30;
         String pct = result == null ? "…" : result.maxScore <= 0 ? "-" : Math.round(result.percent() * 100) + "%";
         statBox(pose, x, y, bw, statH, pct, I18n.get("gui.vhtoolforge.preview.of_targets"));
-        statBox(pose, x + bw + 8, y, bw, statH, result == null ? "…" : String.valueOf(result.selected.size()), I18n.get("gui.vhtoolforge.preview.jewels_used"));
-        statBox(pose, x + 2 * (bw + 8), y, bw, statH, result == null ? "…" : String.valueOf(result.effectiveCapacity() - result.positiveUsed()), I18n.get("gui.vhtoolforge.preview.capacity_left"));
+        String usedText = result == null ? "…" : String.valueOf(result.selected.size());
+        statBox(pose, x + bw + 8, y, bw, statH, usedText, I18n.get("gui.vhtoolforge.preview.jewels_used"));
+        String leftText = result == null ? "…" : String.valueOf(result.effectiveCapacity() - result.positiveUsed());
+        statBox(pose, x + 2 * (bw + 8), y, bw, statH, leftText, I18n.get("gui.vhtoolforge.preview.capacity_left"));
         y += statH + (compactHeight ? 4 : 6);
         drawWhyBox(pose, x, y);
     }
 
     /** The plain-language summary of the current result, one line per fact. */
-    private List<String> whyLines() {
-        Solver.Result result = ctx.solve.result();
-        Solver.Input in = ctx.solve.solvedInput();
-        List<String> why = new ArrayList<>();
-        if (ctx.store.loadFailed) why.add(I18n.get("gui.vhtoolforge.why.load_failed"));
-        if (ctx.store.needsRescan || ctx.store.hasSourcesNeedingRescan()) {
-            why.add(I18n.get("gui.vhtoolforge.why.needs_rescan"));
-        }
+    private List<Component> whyLines() {
+        List<Component> why = new ArrayList<>();
+        addStatusWarnings(why);
         String err = ctx.solve.errorMessage();
         if (err != null) {
-            why.add(I18n.get("gui.vhtoolforge.why.error", err));
+            why.add(new TranslatableComponent("gui.vhtoolforge.why.error", err).withStyle(ChatFormatting.RED));
             return why;
         }
+        Solver.Result result = ctx.solve.result();
+        Solver.Input in = ctx.solve.solvedInput();
         if (ctx.solve.isPending() || result == null || in == null) {
-            why.add(I18n.get("gui.vhtoolforge.why.working"));
+            why.add(new TranslatableComponent("gui.vhtoolforge.why.working"));
             return why;
         }
-        if (!ctx.solve.isPreviewValid() && ctx.solve.previewError() != null) {
-            why.add(I18n.get("gui.vhtoolforge.why.preview_error", ctx.solve.previewError()));
+        boolean hasUniqueApprox = addResultIssues(why, result);
+        if (ctx.store.jewels.isEmpty()) {
+            why.add(new TranslatableComponent("gui.vhtoolforge.why.none_scanned")
+                    .withStyle(ChatFormatting.YELLOW));
         }
-        if (result.over) why.add(I18n.get("gui.vhtoolforge.why.over"));
+        addGoalSummary(why, in, result);
+        addCraftSummary(why, result);
+        if (hasUniqueApprox) why.add(new TranslatableComponent("gui.vhtoolforge.why.unique_approx"));
+        int baseLvl = Planner.material(ctx.s).getLevel();
+        int lvl = Math.max(baseLvl, Planner.maxLevel(result.selected));
+        String lvlKey = lvl > baseLvl ? "gui.vhtoolforge.why.level_rises" : "gui.vhtoolforge.why.level_stays";
+        why.add(new TranslatableComponent(lvlKey, lvl));
+        return why;
+    }
+
+    private void addStatusWarnings(List<Component> why) {
+        if (ctx.store.loadFailed) {
+            why.add(new TranslatableComponent("gui.vhtoolforge.why.load_failed")
+                    .withStyle(ChatFormatting.RED));
+        }
+        if (ctx.store.needsRescan || ctx.store.hasSourcesNeedingRescan()) {
+            why.add(new TranslatableComponent("gui.vhtoolforge.why.needs_rescan")
+                    .withStyle(ChatFormatting.YELLOW));
+        }
+    }
+
+    /** Appends preview/solver warnings and returns true if any selected unique has text-only extras. */
+    private boolean addResultIssues(List<Component> why, Solver.Result result) {
+        if (!ctx.solve.isPreviewValid() && ctx.solve.previewError() != null) {
+            why.add(new TranslatableComponent("gui.vhtoolforge.why.preview_error", ctx.solve.previewError())
+                    .withStyle(ChatFormatting.RED));
+        }
+        if (result.over) {
+            why.add(new TranslatableComponent("gui.vhtoolforge.why.over").withStyle(ChatFormatting.RED));
+        }
         if (!result.missing.isEmpty()) {
             List<String> names = new ArrayList<>();
             for (String f : result.missing) names.add(Stats.name(f));
-            why.add(I18n.get("gui.vhtoolforge.why.no_recipe", String.join(", ", names)));
+            why.add(new TranslatableComponent("gui.vhtoolforge.why.no_recipe", String.join(", ", names))
+                    .withStyle(ChatFormatting.RED));
         }
         if (ctx.solve.refusedCount() > 0) {
-            why.add(I18n.get("gui.vhtoolforge.why.refused", ctx.solve.refusedCount()));
+            why.add(new TranslatableComponent("gui.vhtoolforge.why.refused", ctx.solve.refusedCount())
+                    .withStyle(ChatFormatting.YELLOW));
         }
         boolean hasUniqueApprox = false;
         boolean hasUniqueOverLevel = false;
@@ -563,8 +605,18 @@ final class TargetsTab {
                 if (j.overMaxLevel) hasUniqueOverLevel = true;
             }
         }
-        if (hasUniqueOverLevel) why.add(I18n.get("gui.vhtoolforge.why.unique_over_level"));
-        if (ctx.store.jewels.isEmpty()) why.add(I18n.get("gui.vhtoolforge.why.none_scanned"));
+        if (hasUniqueOverLevel) {
+            why.add(new TranslatableComponent("gui.vhtoolforge.why.unique_over_level")
+                    .withStyle(ChatFormatting.YELLOW));
+        }
+        return hasUniqueApprox;
+    }
+
+    private static void addGoalSummary(List<Component> why, Solver.Input in, Solver.Result result) {
+        if (in.goals.isEmpty()) {
+            why.add(new TranslatableComponent("gui.vhtoolforge.why.enter_target"));
+            return;
+        }
         Solver.Totals t = Solver.totals(in, result.selected);
         List<String> short_ = new ArrayList<>();
         for (Solver.NumGoal g : in.goals) {
@@ -572,38 +624,40 @@ final class TargetsTab {
                 short_.add(Stats.name(g.stat()));
             }
         }
-        if (in.goals.isEmpty()) why.add(I18n.get("gui.vhtoolforge.why.enter_target"));
-        else why.add(short_.isEmpty() ? I18n.get("gui.vhtoolforge.why.all_met") : I18n.get("gui.vhtoolforge.why.short_on", String.join(", ", short_)));
-        if (!result.crafts.isEmpty()) {
-            int c = result.crafts.stream().mapToInt(j -> Math.max(0, j.size)).sum();
-            Map<String, Integer> counts = new LinkedHashMap<>();
-            for (Jewel j : result.crafts) {
-                String label;
-                if (!j.flags.isEmpty()) label = Stats.name(j.flags.iterator().next());
-                else if (!j.nums.isEmpty()) label = Stats.name(j.nums.keySet().iterator().next());
-                else label = j.name != null ? j.name : "Jewel";
-                counts.merge(label, 1, Integer::sum);
-            }
-            List<String> names = new ArrayList<>();
-            for (Map.Entry<String, Integer> e : counts.entrySet()) {
-                names.add(e.getValue() > 1 ? e.getValue() + "× " + e.getKey() : e.getKey());
-            }
-            String joined = String.join(", ", names);
-            why.add(c > 0 ? I18n.get("gui.vhtoolforge.why.reserved", c, joined)
-                    : I18n.get("gui.vhtoolforge.why.craft_free", joined));
+        if (short_.isEmpty()) {
+            why.add(new TranslatableComponent("gui.vhtoolforge.why.all_met"));
+        } else {
+            why.add(new TranslatableComponent("gui.vhtoolforge.why.short_on", String.join(", ", short_)));
         }
-        if (hasUniqueApprox) why.add(I18n.get("gui.vhtoolforge.why.unique_approx"));
-        int lvl = Math.max(Planner.material(ctx.s).getLevel(), Planner.maxLevel(result.selected));
-        why.add(lvl > Planner.material(ctx.s).getLevel() ? I18n.get("gui.vhtoolforge.why.level_rises", lvl) : I18n.get("gui.vhtoolforge.why.level_stays", lvl));
-        return why;
+    }
+
+    private static void addCraftSummary(List<Component> why, Solver.Result result) {
+        if (result.crafts.isEmpty()) return;
+        int c = result.crafts.stream().mapToInt(j -> Math.max(0, j.size)).sum();
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (Jewel j : result.crafts) {
+            String label;
+            if (!j.flags.isEmpty()) label = Stats.name(j.flags.iterator().next());
+            else if (!j.nums.isEmpty()) label = Stats.name(j.nums.keySet().iterator().next());
+            else label = j.name != null ? j.name : "Jewel";
+            counts.merge(label, 1, Integer::sum);
+        }
+        List<String> names = new ArrayList<>();
+        for (Map.Entry<String, Integer> e : counts.entrySet()) {
+            names.add(e.getValue() > 1 ? e.getValue() + "× " + e.getKey() : e.getKey());
+        }
+        String joined = String.join(", ", names);
+        why.add(c > 0
+                ? new TranslatableComponent("gui.vhtoolforge.why.reserved", c, joined)
+                : new TranslatableComponent("gui.vhtoolforge.why.craft_free", joined));
     }
 
     private void drawWhyBox(PoseStack pose, int x, int y) {
         int rightW = ctx.rightW;
         int maxH = Math.max(20, ctx.contentBottom - y);
-        List<String> rawLines = whyLines();
+        List<Component> rawLines = whyLines();
         List<FormattedCharSequence> lines = new ArrayList<>();
-        for (String w : rawLines) lines.addAll(ctx.font.split(new TextComponent(w), Math.max(40, rightW - 16)));
+        for (Component w : rawLines) lines.addAll(ctx.font.split(w, Math.max(40, rightW - 16)));
         int fullH = 10 + lines.size() * 10;
         boolean clipped = fullH > maxH;
         int boxH = Math.min(maxH, fullH);
@@ -620,11 +674,7 @@ final class TargetsTab {
             ly += 10;
         }
         if (clipped) {
-            ctx.hit(x, y, rightW, boxH, null, () -> {
-                List<Component> tip = new ArrayList<>(rawLines.size());
-                for (String w : rawLines) tip.add(new TextComponent(w));
-                return tip;
-            });
+            ctx.hit(x, y, rightW, boxH, null, () -> rawLines);
         }
     }
 

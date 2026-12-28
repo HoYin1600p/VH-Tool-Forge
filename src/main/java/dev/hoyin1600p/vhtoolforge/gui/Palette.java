@@ -1,6 +1,9 @@
 package dev.hoyin1600p.vhtoolforge.gui;
 
-/** Every colour the planner screen draws with, as ARGB ints. The first block is the Vault Hunters / vanilla container palette. */
+/**
+ * Every colour the planner screen draws with, as ARGB ints.
+ * The first block is the Vault Hunters / vanilla container palette.
+ */
 final class Palette {
     // Container palette
     static final int PANEL = 0xFFC6C6C6, PANEL_HI = 0xFFFFFFFF, PANEL_LO = 0xFF555555, EDGE = 0xFF000000;
@@ -36,7 +39,8 @@ final class Palette {
     static final int BACKPACK_SELECTED = 0xFF2F3A2F, SCROLL_THUMB = 0xFF8A8A8A;
 
     // Buttons
-    static final int BUTTON = 0xFF6F6F6F, BUTTON_HOVER = 0xFF7E88B8, BUTTON_SHADE = 0xFF4A4A4A, BUTTON_SHADE_HOVER = 0xFF4A5280;
+    static final int BUTTON = 0xFF6F6F6F, BUTTON_HOVER = 0xFF7E88B8;
+    static final int BUTTON_SHADE = 0xFF4A4A4A, BUTTON_SHADE_HOVER = 0xFF4A5280;
 
     // Slots and checkboxes
     static final int SLOT_SELECTED = 0xFFE8E8E8, CHECK_EDGE = 0xFFA0A0A0, CHECK_ON = 0xFF55AA55;

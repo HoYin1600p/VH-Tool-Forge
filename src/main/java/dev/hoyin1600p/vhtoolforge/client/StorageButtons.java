@@ -83,7 +83,8 @@ public final class StorageButtons {
             activeScanButton = new WeakReference<>(null);
             activeCollectButton = new WeakReference<>(null);
             if (LOGGED_SKIPPED.add(screen.getClass())) {
-                VHToolForge.LOG.debug("Skipping storage buttons on {} because all candidate positions overlap active slots",
+                VHToolForge.LOG.debug(
+                        "Skipping storage buttons on {} because all candidate positions overlap active slots",
                         screen.getClass().getName());
             }
             return;
@@ -119,7 +120,10 @@ public final class StorageButtons {
         SWALLOWED.clear();
     }
 
-    /** Returns true once when a Scan/Collect button consumed the matching mouse-down, so container release doesn't drop carried items. */
+    /**
+     * Returns true once when a Scan/Collect button consumed the matching mouse-down,
+     * so container release does not drop carried items.
+     */
     public static boolean consumeSwallowedRelease(Screen screen, int button) {
         for (int i = SWALLOWED.size() - 1; i >= 0; i--) {
             SwallowedPress p = SWALLOWED.get(i);
@@ -197,7 +201,7 @@ public final class StorageButtons {
         if (store != expectedStore || Collector.running() || store.revision() != rev) return;
         if (store.plan != null) {
             if (!store.isPlanOwnedBy(Store.activePlayerUuid())) {
-                Toast.show(I18n.get(foreignPlanKey(store)));
+                Toast.show(I18n.get(Text.foreignPlanKey(store.planOwnerUuid)));
                 return;
             }
             startCollector(targetScreen);
@@ -263,12 +267,6 @@ public final class StorageButtons {
         pendingRevision = 0L;
     }
 
-    private static String foreignPlanKey(Store store) {
-        return store.planOwnerUuid == null
-                ? "gui.vhtoolforge.plan.legacy_unowned"
-                : "gui.vhtoolforge.plan.other_account";
-    }
-
     private static void startCollector(Screen screen) {
         Collector.start(screen);
         String st = Collector.status();
@@ -285,7 +283,8 @@ public final class StorageButtons {
     private static Button scanButton(Screen screen, int x, int y, int width, boolean compact) {
         String label = compact ? "S" : I18n.get("gui.vhtoolforge.storage.scan");
         return new SwallowingButton(screen, x, y, width, HEIGHT, label, b -> onScanPressed(screen),
-                (b, pose, mx, my) -> screen.renderTooltip(pose, new TranslatableComponent("tooltip.vhtoolforge.scan"), mx, my),
+                (b, pose, mx, my) -> screen.renderTooltip(pose,
+                        new TranslatableComponent("tooltip.vhtoolforge.scan"), mx, my),
                 null);
     }
 
@@ -328,7 +327,7 @@ public final class StorageButtons {
             return;
         }
         if (!store.isPlanOwnedBy(Store.activePlayerUuid())) {
-            Toast.show(I18n.get(foreignPlanKey(store)));
+            Toast.show(I18n.get(Text.foreignPlanKey(store.planOwnerUuid)));
             return;
         }
         startCollector(screen);
@@ -373,7 +372,8 @@ public final class StorageButtons {
         Store store = Store.get();
         Backpacks.Found bp = Backpacks.chosen(store.settings);
         if (bp == null) return I18n.get("tooltip.vhtoolforge.collect_no_backpack");
-        return I18n.get("tooltip.vhtoolforge.collect", bp.stack().getHoverName().getString(), Backpacks.slotName(bp.slot()));
+        return I18n.get("tooltip.vhtoolforge.collect",
+                bp.stack().getHoverName().getString(), Backpacks.slotName(bp.slot()));
     }
 
     /** Draws the collector status, or the latest toast, beside the buttons, wrapped to the available space. */

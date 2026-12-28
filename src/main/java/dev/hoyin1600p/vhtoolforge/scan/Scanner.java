@@ -80,7 +80,8 @@ public final class Scanner {
         return MenuAccess.isStorageSlot(menu, s);
     }
 
-    public static int findEmptySlot(AbstractContainerScreen<?> acs, ItemStack stack, int minCapacity, int... excludeSlots) {
+    public static int findEmptySlot(AbstractContainerScreen<?> acs, ItemStack stack,
+                                    int minCapacity, int... excludeSlots) {
         return MenuAccess.findEmptySlot(acs, stack, minCapacity, excludeSlots);
     }
 
@@ -121,7 +122,8 @@ public final class Scanner {
 
     static boolean isEnderChestIdentity(int rowCount, String titleText, String translatableKey,
                                         String vanillaName, boolean hasBlockOrContainer) {
-        return SourceIdentifier.isEnderChestIdentity(rowCount, titleText, translatableKey, vanillaName, hasBlockOrContainer);
+        return SourceIdentifier.isEnderChestIdentity(
+                rowCount, titleText, translatableKey, vanillaName, hasBlockOrContainer);
     }
 
     static boolean isPositionContainerKey(String key) {
@@ -248,7 +250,8 @@ public final class Scanner {
         return findMatchingNetworkKeys(src, found, store.sources, store.jewels);
     }
 
-    static List<String> findMatchingNetworkKeys(Source src, List<Jewel> found, List<Source> sources, List<Jewel> jewels) {
+    static List<String> findMatchingNetworkKeys(Source src, List<Jewel> found,
+                                                List<Source> sources, List<Jewel> jewels) {
         List<String> matches = new ArrayList<>();
         if (src == null || found == null || found.isEmpty() || sources == null || jewels == null) return matches;
         if (src.kind != Source.Kind.AE2 && src.kind != Source.Kind.RS) return matches;

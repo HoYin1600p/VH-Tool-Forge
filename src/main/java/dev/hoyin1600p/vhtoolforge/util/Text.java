@@ -9,5 +9,12 @@ public final class Text {
         return I18n.get(count == 1 ? "message.vhtoolforge.jewel" : "message.vhtoolforge.jewels");
     }
 
+    /** Translation key explaining why a locked plan does not belong to the active player. */
+    public static String foreignPlanKey(String planOwnerUuid) {
+        return planOwnerUuid == null
+                ? "gui.vhtoolforge.plan.legacy_unowned"
+                : "gui.vhtoolforge.plan.other_account";
+    }
+
     private Text() {}
 }

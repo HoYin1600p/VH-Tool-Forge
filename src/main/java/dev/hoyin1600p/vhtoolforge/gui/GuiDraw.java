@@ -83,7 +83,7 @@ final class GuiDraw {
         }
     }
 
-    private static String ellipsize(Font font, String text, int maxW) {
+    static String ellipsize(Font font, String text, int maxW) {
         if (font.width(text) <= maxW) return text;
         int ellW = font.width("…");
         if (maxW <= ellW) return "";
@@ -106,7 +106,8 @@ final class GuiDraw {
         Minecraft mc = Minecraft.getInstance();
         double scale = mc.getWindow().getGuiScale();
         int wh = mc.getWindow().getHeight();
-        RenderSystem.enableScissor((int) (x1 * scale), (int) (wh - y2 * scale), (int) ((x2 - x1) * scale), (int) ((y2 - y1) * scale));
+        RenderSystem.enableScissor((int) (x1 * scale), (int) (wh - y2 * scale),
+                (int) ((x2 - x1) * scale), (int) ((y2 - y1) * scale));
     }
 
     static void disableScissor() {

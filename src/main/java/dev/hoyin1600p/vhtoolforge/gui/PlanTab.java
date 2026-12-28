@@ -42,6 +42,10 @@ import static net.minecraft.client.gui.GuiComponent.fill;
 
 /** The Plan tab: the chosen jewels grouped by where they are, and the target backpack column. */
 final class PlanTab {
+    private static final String GROUP_UNIQUE = "unique";
+    private static final String GROUP_CRAFT = "craft";
+    private static final String GROUP_GONE = "gone";
+
     private final UiContext ctx;
     private int backpackOffset;
     private long confirmForeignUnlockUntil;
@@ -63,10 +67,13 @@ final class PlanTab {
         int x = ctx.leftX;
         int y = top;
         if (ctx.store.plan != null && !ctx.store.isPlanOwnedBy(Store.activePlayerUuid())) {
-            String key = ctx.store.planOwnerUuid == null
-                    ? "gui.vhtoolforge.plan.legacy_unowned"
-                    : "gui.vhtoolforge.plan.other_account";
-            for (FormattedCharSequence l : ctx.font.split(new TranslatableComponent(key), Math.max(40, ctx.leftW - 12))) {
+            String key = Text.foreignPlanKey(ctx.store.planOwnerUuid);
+            TranslatableComponent notice = new TranslatableComponent(key);
+            if ("gui.vhtoolforge.plan.other_account".equals(key)) {
+                notice.withStyle(ChatFormatting.YELLOW);
+            }
+            int maxW = Math.max(40, ctx.leftW - 12);
+            for (FormattedCharSequence l : ctx.font.split(notice, maxW)) {
                 ctx.font.draw(pose, l, x + 6, y + 4, WHITE);
                 y += 10;
             }
@@ -75,7 +82,8 @@ final class PlanTab {
         List<Jewel> plan = planList();
         if (plan.isEmpty()) {
             y += 8;
-            for (FormattedCharSequence l : ctx.font.split(new TranslatableComponent("gui.vhtoolforge.plan.empty"), Math.max(40, ctx.leftW - 12))) {
+            Component empty = new TranslatableComponent("gui.vhtoolforge.plan.empty");
+            for (FormattedCharSequence l : ctx.font.split(empty, Math.max(40, ctx.leftW - 12))) {
                 ctx.font.draw(pose, l, x + 6, y, DIM);
                 y += 10;
             }
@@ -90,16 +98,17 @@ final class PlanTab {
         ctx.contentHeight = y - top;
     }
 
-    /** Jewels by origin: each scanned storage in order, then "unique", "craft" and "gone" (storage forgotten). */
+    /** Jewels by origin: each scanned storage in order, then unique, craft and gone (storage forgotten). */
     private Map<String, List<Jewel>> groupByOrigin(List<Jewel> plan) {
         Map<String, List<Jewel>> groups = new LinkedHashMap<>();
         for (Source src : ctx.store.sources) groups.put(src.key, new ArrayList<>());
-        groups.put("unique", new ArrayList<>());
-        groups.put("craft", new ArrayList<>());
-        groups.put("gone", new ArrayList<>());
+        groups.put(GROUP_UNIQUE, new ArrayList<>());
+        groups.put(GROUP_CRAFT, new ArrayList<>());
+        groups.put(GROUP_GONE, new ArrayList<>());
         for (Jewel j : plan) {
-            String g = j.kind == Jewel.Kind.CRAFT ? "craft" : j.kind == Jewel.Kind.UNIQUE_TICKED ? "unique"
-                    : groups.containsKey(j.sourceKey) ? j.sourceKey : "gone";
+            String g = j.kind == Jewel.Kind.CRAFT ? GROUP_CRAFT
+                    : j.kind == Jewel.Kind.UNIQUE_TICKED ? GROUP_UNIQUE
+                    : groups.containsKey(j.sourceKey) ? j.sourceKey : GROUP_GONE;
             groups.get(g).add(j);
         }
         return groups;
@@ -109,12 +118,17 @@ final class PlanTab {
 
     private GroupTitle groupTitle(String key) {
         return switch (key) {
-            case "unique" -> new GroupTitle(I18n.get("gui.vhtoolforge.plan.group_unique"), I18n.get("gui.vhtoolforge.plan.group_unique_sub"));
-            case "craft" -> new GroupTitle(I18n.get("gui.vhtoolforge.plan.group_craft"), I18n.get("gui.vhtoolforge.plan.group_craft_sub"));
-            case "gone" -> new GroupTitle(I18n.get("gui.vhtoolforge.plan.group_gone"), "");
+            case GROUP_UNIQUE -> new GroupTitle(
+                    I18n.get("gui.vhtoolforge.plan.group_unique"),
+                    I18n.get("gui.vhtoolforge.plan.group_unique_sub"));
+            case GROUP_CRAFT -> new GroupTitle(
+                    I18n.get("gui.vhtoolforge.plan.group_craft"),
+                    I18n.get("gui.vhtoolforge.plan.group_craft_sub"));
+            case GROUP_GONE -> new GroupTitle(I18n.get("gui.vhtoolforge.plan.group_gone"), "");
             default -> {
                 Source src = ctx.store.source(key);
-                yield new GroupTitle(src.label, I18n.get("gui.vhtoolforge.plan.group_source_sub", src.kindName(), src.where()));
+                yield new GroupTitle(src.label,
+                        I18n.get("gui.vhtoolforge.plan.group_source_sub", src.kindName(), src.where()));
             }
         };
     }
@@ -127,7 +141,8 @@ final class PlanTab {
         GroupTitle title = groupTitle(key);
         long done = js.stream().filter(j -> ctx.store.collected.contains(j.id)).count();
         long uncertain = js.stream().filter(j -> ctx.store.uncertainCollected.contains(j.id)).count();
-        String cnt = key.equals("craft") || key.equals("unique") ? js.size() + " " + Text.jewels(js.size())
+        String cnt = key.equals(GROUP_CRAFT) || key.equals(GROUP_UNIQUE)
+                ? js.size() + " " + Text.jewels(js.size())
                 : uncertain > 0 ? I18n.get("gui.vhtoolforge.plan.in_backpack_uncertain", done, js.size(), uncertain)
                 : I18n.get("gui.vhtoolforge.plan.in_backpack", done, js.size());
         int cntW = ctx.font.width(cnt);
@@ -147,7 +162,7 @@ final class PlanTab {
         outline(pose, x, y, leftW, gh, CARD_EDGE);
 
         if (y + headerH > ctx.contentTop && y < ctx.contentBottom) {
-            String shownTitle = ellipsize(title.title(), availTitle);
+            String shownTitle = GuiDraw.ellipsize(ctx.font, title.title(), availTitle);
             ctx.font.draw(pose, shownTitle, titleX, y + 7, WHITE);
             int cntColor = uncertain > 0 ? PART : (done == js.size() && done > 0 ? GOOD : DIM);
             ctx.font.draw(pose, cnt, x + leftW - 8 - cntW, y + 7, cntColor);
@@ -156,7 +171,7 @@ final class PlanTab {
             if (inlineSub) {
                 ctx.font.draw(pose, title.sub(), titleX + ctx.font.width(shownTitle) + 6, y + 7, NOTE);
             } else if (twoLineHeader) {
-                String shownSub = ellipsize(title.sub(), Math.max(20, leftW - 16));
+                String shownSub = GuiDraw.ellipsize(ctx.font, title.sub(), Math.max(20, leftW - 16));
                 if (!shownSub.equals(title.sub())) truncated = true;
                 ctx.font.draw(pose, shownSub, titleX, y + 17, NOTE);
             }
@@ -180,13 +195,6 @@ final class PlanTab {
             }
         }
         return gh;
-    }
-
-    private String ellipsize(String text, int maxW) {
-        if (ctx.font.width(text) <= maxW) return text;
-        int ellW = ctx.font.width("…");
-        if (maxW <= ellW) return "";
-        return ctx.font.plainSubstrByWidth(text, maxW - ellW) + "…";
     }
 
     private void drawJewelSlot(PoseStack pose, Jewel j, int jx, int jy) {
@@ -223,12 +231,23 @@ final class PlanTab {
         } else if (j.kind == Jewel.Kind.UNIQUE_TICKED) {
             for (String extra : j.extras) tip.add(new TextComponent(extra).withStyle(ChatFormatting.GRAY));
             tip.add(new TranslatableComponent("tooltip.vhtoolforge.jewel_unique").withStyle(ChatFormatting.GRAY));
-            if (j.overMaxLevel) tip.add(new TranslatableComponent("tooltip.vhtoolforge.jewel_unique_over_level").withStyle(ChatFormatting.YELLOW));
+            if (j.overMaxLevel) {
+                tip.add(new TranslatableComponent("tooltip.vhtoolforge.jewel_unique_over_level")
+                        .withStyle(ChatFormatting.YELLOW));
+            }
         } else {
             Source src = ctx.store.source(j.sourceKey);
-            if (src != null) tip.add(new TranslatableComponent("tooltip.vhtoolforge.jewel_in", src.label, src.where()).withStyle(ChatFormatting.GRAY));
-            if (ctx.store.collected.contains(j.id)) tip.add(new TranslatableComponent("tooltip.vhtoolforge.jewel_in_backpack").withStyle(ChatFormatting.GREEN));
-            else if (ctx.store.uncertainCollected.contains(j.id)) tip.add(new TranslatableComponent("tooltip.vhtoolforge.jewel_uncertain").withStyle(ChatFormatting.GOLD));
+            if (src != null) {
+                tip.add(new TranslatableComponent("tooltip.vhtoolforge.jewel_in", src.label, src.where())
+                        .withStyle(ChatFormatting.GRAY));
+            }
+            if (ctx.store.collected.contains(j.id)) {
+                tip.add(new TranslatableComponent("tooltip.vhtoolforge.jewel_in_backpack")
+                        .withStyle(ChatFormatting.GREEN));
+            } else if (ctx.store.uncertainCollected.contains(j.id)) {
+                tip.add(new TranslatableComponent("tooltip.vhtoolforge.jewel_uncertain")
+                        .withStyle(ChatFormatting.GOLD));
+            }
         }
         return tip;
     }
@@ -274,7 +293,8 @@ final class PlanTab {
             if (all.size() > maxVisible) {
                 int downX = x + ctx.rightW - 20;
                 int upX = downX - 16;
-                String range = (backpackOffset + 1) + "-" + Math.min(all.size(), backpackOffset + maxVisible) + "/" + all.size();
+                String range = (backpackOffset + 1) + "-"
+                        + Math.min(all.size(), backpackOffset + maxVisible) + "/" + all.size();
                 hx = upX - 4 - ctx.font.width(range) - 14;
             }
             fill(pose, hx, hy, hx + 11, hy + 11, ROW);
@@ -303,15 +323,18 @@ final class PlanTab {
     }
 
     /** The backpacks the player can pick, paged cleanly inside [listTop, listBottom]. */
-    private void drawBackpackChoices(PoseStack pose, int mx, int my, int x, int panelY, int listTop, int listBottom, int helpReserve) {
+    private void drawBackpackChoices(PoseStack pose, int mx, int my, int x, int panelY,
+                                     int listTop, int listBottom, int helpReserve) {
         int rightW = ctx.rightW;
         int by = listTop;
         String heading = I18n.get("gui.vhtoolforge.plan.backpack_title");
         List<Backpacks.Found> all = Backpacks.all();
         Backpacks.Found chosen = Backpacks.chosen(ctx.s);
         if (all.isEmpty()) {
-            ctx.font.draw(pose, ellipsize(heading, Math.max(16, rightW - 16 - helpReserve)), x + 8, panelY + 7, DIM);
-            for (FormattedCharSequence l : ctx.font.split(new TranslatableComponent("gui.vhtoolforge.plan.no_backpack"), Math.max(40, rightW - 16))) {
+            String shownHeading = GuiDraw.ellipsize(ctx.font, heading, Math.max(16, rightW - 16 - helpReserve));
+            ctx.font.draw(pose, shownHeading, x + 8, panelY + 7, DIM);
+            Component none = new TranslatableComponent("gui.vhtoolforge.plan.no_backpack");
+            for (FormattedCharSequence l : ctx.font.split(none, Math.max(40, rightW - 16))) {
                 if (by + 9 > listBottom) break;
                 ctx.font.draw(pose, l, x + 8, by, BAD);
                 by += 10;
@@ -326,7 +349,7 @@ final class PlanTab {
             pagerW = drawPager(pose, mx, my, x, panelY, all.size(), maxVisible, maxOffset);
         }
         int headingMax = Math.max(16, rightW - 16 - (pagerW > 0 ? pagerW + 4 : 0) - helpReserve);
-        ctx.font.draw(pose, ellipsize(heading, headingMax), x + 8, panelY + 7, DIM);
+        ctx.font.draw(pose, GuiDraw.ellipsize(ctx.font, heading, headingMax), x + 8, panelY + 7, DIM);
         int end = Math.min(all.size(), backpackOffset + maxVisible);
         for (int i = backpackOffset; i < end; i++) {
             Backpacks.Found f = all.get(i);
@@ -334,8 +357,10 @@ final class PlanTab {
             fill(pose, x + 6, by, x + rightW - 6, by + 20, sel ? BACKPACK_SELECTED : ROW);
             outline(pose, x + 6, by, rightW - 12, 20, sel ? GOOD : CARD_EDGE);
             ctx.items.renderAndDecorateFakeItem(f.stack(), x + 9, by + 2);
-            String label = I18n.get("gui.vhtoolforge.plan.backpack_label", f.stack().getHoverName().getString(), Backpacks.slotName(f.slot()));
-            ctx.font.draw(pose, ctx.font.plainSubstrByWidth(label, Math.max(20, rightW - 40)), x + 28, by + 6, sel ? WHITE : TEXT);
+            String label = I18n.get("gui.vhtoolforge.plan.backpack_label",
+                    f.stack().getHoverName().getString(), Backpacks.slotName(f.slot()));
+            String shown = ctx.font.plainSubstrByWidth(label, Math.max(20, rightW - 40));
+            ctx.font.draw(pose, shown, x + 28, by + 6, sel ? WHITE : TEXT);
             ctx.hit(x + 6, by, rightW - 12, 20, () -> {
                 Backpacks.choose(ctx.s, f);
                 ctx.changed();
@@ -371,67 +396,63 @@ final class PlanTab {
     }
 
     private void drawLockButton(PoseStack pose, int mx, int my, int x, int by) {
-        boolean locked = ctx.store.plan != null;
-        if (locked) {
-            String unlockLabel = I18n.get("gui.vhtoolforge.plan.unlock");
-            if (ctx.store.planOwnerUuid != null && !ctx.store.isPlanOwnedBy(Store.activePlayerUuid())) {
-                boolean armed = System.currentTimeMillis() < confirmForeignUnlockUntil;
-                String shown = armed
-                        ? ellipsize(I18n.get("gui.vhtoolforge.plan.confirm_foreign_unlock"), Math.max(20, ctx.rightW - 22))
-                        : unlockLabel;
-                button(ctx.font, pose, x + 8, by, ctx.rightW - 16, 20, shown, mx, my);
-                ctx.hit(x + 8, by, ctx.rightW - 16, 20, () -> {
-                    if (System.currentTimeMillis() < confirmForeignUnlockUntil) {
-                        confirmForeignUnlockUntil = 0L;
-                        ctx.store.unlockPlan();
-                        ctx.changed();
-                    } else {
-                        confirmForeignUnlockUntil = System.currentTimeMillis() + 5000L;
-                    }
-                }, () -> List.of(
-                        new TranslatableComponent("gui.vhtoolforge.plan.other_account"),
-                        new TranslatableComponent(System.currentTimeMillis() < confirmForeignUnlockUntil
-                                ? "gui.vhtoolforge.plan.confirm_foreign_unlock"
-                                : "gui.vhtoolforge.plan.foreign_unlock_hint").withStyle(ChatFormatting.YELLOW)));
-                return;
-            }
-            confirmForeignUnlockUntil = 0L;
-            button(ctx.font, pose, x + 8, by, ctx.rightW - 16, 20, unlockLabel, mx, my);
-            ctx.hit(x + 8, by, ctx.rightW - 16, 20, () -> {
-                ctx.store.unlockPlan();
-                ctx.changed();
-            }, () -> List.of(new TranslatableComponent("tooltip.vhtoolforge.unlock_plan")));
+        if (ctx.store.plan != null) {
+            drawLockedUnlockButton(pose, mx, my, x, by);
             return;
         }
         confirmForeignUnlockUntil = 0L;
+        drawUnlockedLockButton(pose, mx, my, x, by);
+    }
+
+    private void drawLockedUnlockButton(PoseStack pose, int mx, int my, int x, int by) {
+        String unlockLabel = I18n.get("gui.vhtoolforge.plan.unlock");
+        if (ctx.store.planOwnerUuid != null && !ctx.store.isPlanOwnedBy(Store.activePlayerUuid())) {
+            boolean armed = System.currentTimeMillis() < confirmForeignUnlockUntil;
+            String shown = armed
+                    ? GuiDraw.ellipsize(ctx.font,
+                            I18n.get("gui.vhtoolforge.plan.confirm_foreign_unlock"),
+                            Math.max(20, ctx.rightW - 22))
+                    : unlockLabel;
+            button(ctx.font, pose, x + 8, by, ctx.rightW - 16, 20, shown, mx, my);
+            ctx.hit(x + 8, by, ctx.rightW - 16, 20, () -> {
+                if (System.currentTimeMillis() < confirmForeignUnlockUntil) {
+                    confirmForeignUnlockUntil = 0L;
+                    ctx.store.unlockPlan();
+                    ctx.changed();
+                } else {
+                    confirmForeignUnlockUntil = System.currentTimeMillis() + 5000L;
+                }
+            }, () -> List.of(
+                    new TranslatableComponent("gui.vhtoolforge.plan.other_account")
+                            .withStyle(ChatFormatting.YELLOW),
+                    new TranslatableComponent(System.currentTimeMillis() < confirmForeignUnlockUntil
+                            ? "gui.vhtoolforge.plan.confirm_foreign_unlock"
+                            : "gui.vhtoolforge.plan.foreign_unlock_hint").withStyle(ChatFormatting.YELLOW)));
+            return;
+        }
+        confirmForeignUnlockUntil = 0L;
+        button(ctx.font, pose, x + 8, by, ctx.rightW - 16, 20, unlockLabel, mx, my);
+        ctx.hit(x + 8, by, ctx.rightW - 16, 20, () -> {
+            ctx.store.unlockPlan();
+            ctx.changed();
+        }, () -> List.of(new TranslatableComponent("tooltip.vhtoolforge.unlock_plan")));
+    }
+
+    private void drawUnlockedLockButton(PoseStack pose, int mx, int my, int x, int by) {
         String lockLabel = I18n.get("gui.vhtoolforge.plan.lock");
         Solver.Result result = ctx.solve.result();
-        int refused = ctx.solve.refusedCount();
         boolean canLock = ctx.solve.isUpToDate()
                 && ctx.solve.isPreviewValid()
                 && result != null
                 && !result.selected.isEmpty()
                 && !result.over
                 && result.missing.isEmpty()
-                && refused == 0;
+                && ctx.solve.refusedCount() == 0;
         if (!canLock) {
             fill(pose, x + 8, by, x + ctx.rightW - 8, by + 20, EDGE);
             fill(pose, x + 9, by + 1, x + ctx.rightW - 9, by + 19, TILE);
             ctx.font.draw(pose, lockLabel, x + ctx.rightW / 2f - ctx.font.width(lockLabel) / 2f, by + 6, DISABLED);
-            String tipKey;
-            if (!ctx.solve.isUpToDate() || result == null) {
-                tipKey = "tooltip.vhtoolforge.lock_not_ready";
-            } else if (!ctx.solve.isPreviewValid()) {
-                tipKey = "tooltip.vhtoolforge.lock_preview_failed";
-            } else if (result.over) {
-                tipKey = "tooltip.vhtoolforge.lock_over_capacity";
-            } else if (!result.missing.isEmpty()) {
-                tipKey = "tooltip.vhtoolforge.lock_missing_flags";
-            } else if (result.selected.isEmpty()) {
-                tipKey = "tooltip.vhtoolforge.lock_empty";
-            } else {
-                tipKey = "tooltip.vhtoolforge.lock_refused";
-            }
+            String tipKey = lockDisabledTipKey(result);
             ctx.hit(x + 8, by, ctx.rightW - 16, 20, null,
                     () -> List.of(new TranslatableComponent(tipKey).withStyle(ChatFormatting.YELLOW)));
             return;
@@ -439,5 +460,14 @@ final class PlanTab {
         button(ctx.font, pose, x + 8, by, ctx.rightW - 16, 20, lockLabel, mx, my);
         ctx.hit(x + 8, by, ctx.rightW - 16, 20, () -> ctx.store.lockPlan(result.selected),
                 () -> List.of(new TranslatableComponent("tooltip.vhtoolforge.lock_plan")));
+    }
+
+    private String lockDisabledTipKey(Solver.Result result) {
+        if (!ctx.solve.isUpToDate() || result == null) return "tooltip.vhtoolforge.lock_not_ready";
+        if (!ctx.solve.isPreviewValid()) return "tooltip.vhtoolforge.lock_preview_failed";
+        if (result.over) return "tooltip.vhtoolforge.lock_over_capacity";
+        if (!result.missing.isEmpty()) return "tooltip.vhtoolforge.lock_missing_flags";
+        if (result.selected.isEmpty()) return "tooltip.vhtoolforge.lock_empty";
+        return "tooltip.vhtoolforge.lock_refused";
     }
 }

@@ -12,6 +12,7 @@ import net.minecraft.client.resources.language.I18n;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.sounds.SoundEvents;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -174,8 +175,7 @@ public final class ForgeScreen extends Screen {
                 I18n.get(s.showStorageButtons ? "gui.vhtoolforge.topbar.on" : "gui.vhtoolforge.topbar.off"));
         int maxToggleW = Math.max(60, width - 32 - 60);
         int tw = Math.min(maxToggleW, font.width(toggle) + 16);
-        String shownToggle = font.width(toggle) + 12 <= tw ? toggle
-                : font.plainSubstrByWidth(toggle, Math.max(12, tw - 16)) + "…";
+        String shownToggle = GuiDraw.ellipsize(font, toggle, Math.max(12, tw - 12));
         int tx = width - 16 - tw;
         button(font, pose, tx, 9, tw, 16, shownToggle, mx, my);
         if (!s.showStorageButtons) fill(pose, tx + 1, 10, tx + tw - 1, 24, SHADE_LIGHT);
@@ -186,8 +186,7 @@ public final class ForgeScreen extends Screen {
                 new TranslatableComponent("tooltip.vhtoolforge.storage_buttons_note").withStyle(ChatFormatting.GRAY)));
 
         int titleMaxW = Math.max(24, tx - 24);
-        String shownTitle = font.width(title) <= titleMaxW ? title
-                : font.plainSubstrByWidth(title, Math.max(10, titleMaxW - font.width("…"))) + "…";
+        String shownTitle = GuiDraw.ellipsize(font, title, titleMaxW);
         font.draw(pose, shownTitle, 16, 14, TITLE);
 
         boolean locked = ctx.store.plan != null;
@@ -196,8 +195,7 @@ public final class ForgeScreen extends Screen {
         int gapRight = tx - 8;
         int gapW = gapRight - gapLeft;
         if (gapW >= 24) {
-            String shownHint = font.width(hint) <= gapW ? hint
-                    : font.plainSubstrByWidth(hint, Math.max(10, gapW - font.width("…"))) + "…";
+            String shownHint = GuiDraw.ellipsize(font, hint, gapW);
             font.draw(pose, shownHint, gapRight - font.width(shownHint), 14, locked ? HINT_LOCKED : HINT_LIVE);
         }
     }
@@ -271,12 +269,12 @@ public final class ForgeScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
-        if (dropdown.isOpen() && key == 256) {
+        if (dropdown.isOpen() && key == GLFW.GLFW_KEY_ESCAPE) {
             dropdown.close();
             return true;
         }
         if (getFocused() instanceof EditBox eb && eb.isFocused()) {
-            if (key == 256) {
+            if (key == GLFW.GLFW_KEY_ESCAPE) {
                 eb.setFocus(false);
                 setFocused(null);
                 return true;

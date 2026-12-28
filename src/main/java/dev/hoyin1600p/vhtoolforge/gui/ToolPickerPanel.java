@@ -46,7 +46,8 @@ final class ToolPickerPanel {
 
         int maxLabelW = ctx.font.width(I18n.get("gui.vhtoolforge.picker.max_level"));
         int maxBoxX = 16 + maxLabelW + 6;
-        maxLevelBox = NumberBox.createInt(ctx.font, maxBoxX, 50, 34, s.maxLevel == null ? "" : String.valueOf(s.maxLevel), v -> {
+        String maxInit = s.maxLevel == null ? "" : String.valueOf(s.maxLevel);
+        maxLevelBox = NumberBox.createInt(ctx.font, maxBoxX, 50, 34, maxInit, v -> {
             s.maxLevel = parseInt(v);
             ctx.changed();
         });
@@ -139,8 +140,10 @@ final class ToolPickerPanel {
                 ctx.changed();
                 ctx.relayout.run();
             }, () -> List.of(new TranslatableComponent("tooltip.vhtoolforge.material_name", materialName(m)),
-                    new TranslatableComponent("tooltip.vhtoolforge.material_capacity", m.getCapacity()).withStyle(ChatFormatting.GOLD),
-                    new TranslatableComponent("tooltip.vhtoolforge.material_level", m.getLevel()).withStyle(ChatFormatting.GRAY)));
+                    new TranslatableComponent("tooltip.vhtoolforge.material_capacity", m.getCapacity())
+                            .withStyle(ChatFormatting.GOLD),
+                    new TranslatableComponent("tooltip.vhtoolforge.material_level", m.getLevel())
+                            .withStyle(ChatFormatting.GRAY)));
             x += step;
         }
         return x + (step < 22 ? 6 : 12);
@@ -160,7 +163,7 @@ final class ToolPickerPanel {
             if (x + slotSize > ctx.width - 14) break;
             boolean sel = bt.equals(s.baseType);
             slot(pose, x, 24 + (20 - slotSize) / 2, slotSize, sel);
-            ToolType type = toolType(bt);
+            ToolType type = ToolStacks.baseType(bt);
             ItemStack icon = ctx.stacks.tool(Planner.material(s), type);
             if (itemScale < 1f) {
                 GuiDraw.bigItem(ctx.items, icon, x + Math.round((slotSize - 16 * itemScale) / 2f),
@@ -168,12 +171,16 @@ final class ToolPickerPanel {
             } else {
                 ctx.items.renderAndDecorateFakeItem(icon, x + itemPad, 24 + (20 - 16) / 2);
             }
-            String tipKey = BaseType.fromId(bt).isHammer() ? "tooltip.vhtoolforge.base_type_hammer" : "tooltip.vhtoolforge.base_type_other";
+            String tipKey = BaseType.fromId(bt).isHammer()
+                    ? "tooltip.vhtoolforge.base_type_hammer"
+                    : "tooltip.vhtoolforge.base_type_other";
             ctx.hit(x, 24 + (20 - slotSize) / 2, slotSize, slotSize, () -> {
                 s.baseType = bt;
                 ctx.changed();
                 ctx.relayout.run();
-            }, () -> List.of(new TranslatableComponent("tooltip.vhtoolforge.base_type_name", materialName(Planner.material(s)), title(bt)),
+            }, () -> List.of(
+                    new TranslatableComponent("tooltip.vhtoolforge.base_type_name",
+                            materialName(Planner.material(s)), title(bt)),
                     new TranslatableComponent(tipKey).withStyle(ChatFormatting.GRAY)));
             x += step;
         }
@@ -183,7 +190,8 @@ final class ToolPickerPanel {
         Settings s = ctx.s;
         if (!hideMaxLevel) {
             ctx.font.draw(pose, I18n.get("gui.vhtoolforge.picker.max_level"), 16, 53, TITLE);
-            maxLevelBox.setSuggestion(maxLevelBox.getValue().isEmpty() ? I18n.get("gui.vhtoolforge.picker.none") : null);
+            maxLevelBox.setSuggestion(maxLevelBox.getValue().isEmpty()
+                    ? I18n.get("gui.vhtoolforge.picker.none") : null);
         }
         String capLabel = I18n.get("gui.vhtoolforge.picker.extra_capacity");
         checkbox(pose, extraCheckboxX, 50, s.extraCapacity);
@@ -224,14 +232,6 @@ final class ToolPickerPanel {
         int fw = (int) ((barW - 2) * ratio);
         fill(pose, tx + 1, 51, tx + 1 + fw, 61, result != null && result.over ? BAD : CAPACITY_FILL);
         ctx.font.draw(pose, countText, tx + barW + 6, 53, TITLE);
-    }
-
-    private static ToolType toolType(String id) {
-        try {
-            return ToolType.valueOf(id);
-        } catch (IllegalArgumentException | NullPointerException e) {
-            return ToolType.PICK;
-        }
     }
 
     private static ItemStack materialIcon(ToolMaterial m) {

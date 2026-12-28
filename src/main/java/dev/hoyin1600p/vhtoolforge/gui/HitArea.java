@@ -10,7 +10,8 @@ import java.util.function.Supplier;
  * A clickable or hoverable area drawn by hand. The screen rebuilds the list every frame; later entries sit on
  * top of earlier ones. An area can run an action when clicked and show a text tooltip or an item tooltip.
  */
-record HitArea(int x, int y, int w, int h, Runnable action, Supplier<List<Component>> tooltip, ItemStack tooltipStack, boolean scrollable) {
+record HitArea(int x, int y, int w, int h, Runnable action, Supplier<List<Component>> tooltip,
+               ItemStack tooltipStack, boolean scrollable) {
     HitArea(int x, int y, int w, int h, Runnable action, Supplier<List<Component>> tooltip, ItemStack tooltipStack) {
         this(x, y, w, h, action, tooltip, tooltipStack, false);
     }

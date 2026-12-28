@@ -6,6 +6,7 @@ import dev.hoyin1600p.vhtoolforge.model.Source;
 import dev.hoyin1600p.vhtoolforge.scan.Scanner;
 import dev.hoyin1600p.vhtoolforge.util.Text;
 import net.minecraft.client.resources.language.I18n;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.util.FormattedCharSequence;
 
@@ -39,11 +40,13 @@ final class SourcesTab {
         int top = ctx.contentTop - ctx.scrollOf(Tab.SOURCES);
         int x = ctx.leftX;
         int y = top;
-        header(ctx.font, pose, I18n.get("gui.vhtoolforge.sources.header_left"), I18n.get("gui.vhtoolforge.sources.header_right"), x, y, ctx.leftW);
+        header(ctx.font, pose, I18n.get("gui.vhtoolforge.sources.header_left"),
+                I18n.get("gui.vhtoolforge.sources.header_right"), x, y, ctx.leftW);
         y += 14;
         if (ctx.store.sources.isEmpty()) {
             y += 6;
-            for (FormattedCharSequence l : ctx.font.split(new TranslatableComponent("gui.vhtoolforge.sources.empty"), Math.max(40, ctx.leftW - 12))) {
+            Component empty = new TranslatableComponent("gui.vhtoolforge.sources.empty");
+            for (FormattedCharSequence l : ctx.font.split(empty, Math.max(40, ctx.leftW - 12))) {
                 ctx.font.draw(pose, l, x + 6, y, DIM);
                 y += 10;
             }
@@ -65,7 +68,8 @@ final class SourcesTab {
             y += 26;
         }
         y += 8;
-        for (FormattedCharSequence l : ctx.font.split(new TranslatableComponent("gui.vhtoolforge.sources.help"), Math.max(40, ctx.leftW - 12))) {
+        Component help = new TranslatableComponent("gui.vhtoolforge.sources.help");
+        for (FormattedCharSequence l : ctx.font.split(help, Math.max(40, ctx.leftW - 12))) {
             ctx.font.draw(pose, l, x + 6, y, NOTE);
             y += 10;
         }
@@ -105,7 +109,8 @@ final class SourcesTab {
         int whereX = x + Math.min(200, Math.max(120, leftW / 3));
         int labelMax = Math.max(40, whereX - (x + 28) - 8);
         String rawLabel = src.label != null ? src.label : src.kindName();
-        ctx.font.draw(pose, ctx.font.plainSubstrByWidth(rawLabel, labelMax), x + 28, y + 4, src.needsRescan ? PART : WHITE);
+        String shownLabel = ctx.font.plainSubstrByWidth(rawLabel, labelMax);
+        ctx.font.draw(pose, shownLabel, x + 28, y + 4, src.needsRescan ? PART : WHITE);
         String sub = src.needsRescan
                 ? src.kindName() + " · " + I18n.get("gui.vhtoolforge.sources.needs_rescan")
                 : src.kindName();

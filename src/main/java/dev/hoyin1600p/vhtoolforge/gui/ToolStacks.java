@@ -28,10 +28,11 @@ import java.util.Set;
 
 /**
  * Builds real VH tool and jewel ItemStacks in memory, so the screen can show VH's own icons and tooltips.
- * The "as built" tool goes through VH's own {@link ToolItem#applyJewel}, exactly as the Jewel Application Station would.
+ * The "as built" tool goes through VH's own {@link ToolItem#applyJewel}, just like the Jewel Application Station.
  */
 public final class ToolStacks {
-    private static final Set<String> TOOL_FLAGS = Set.of(StatIds.PICKING, StatIds.AXING, StatIds.SHOVELLING, StatIds.HAMMERING, StatIds.REAPING);
+    private static final Set<String> TOOL_FLAGS = Set.of(
+            StatIds.PICKING, StatIds.AXING, StatIds.SHOVELLING, StatIds.HAMMERING, StatIds.REAPING);
 
     /** True if the active Vault Hunters jar registers {@code the_vault:looter_affinity}. */
     public static boolean supportsLooterAffinity() {
@@ -58,13 +59,18 @@ public final class ToolStacks {
         return ToolType.PICK;
     }
 
-    /** The tool type of the chosen base type; a pick if it is unknown. */
-    public static ToolType baseType(Settings s) {
+    /** The tool type for a raw type id; a pick if it is unknown. */
+    static ToolType baseType(String id) {
         try {
-            return ToolType.valueOf(s.baseType);
+            return ToolType.valueOf(id);
         } catch (IllegalArgumentException | NullPointerException e) {
             return ToolType.PICK;
         }
+    }
+
+    /** The tool type of the chosen base type; a pick if it is unknown. */
+    public static ToolType baseType(Settings s) {
+        return baseType(s.baseType);
     }
 
     /** A bare tool of this material and type, with no jewels applied. */
@@ -143,11 +149,14 @@ public final class ToolStacks {
             data.setRarity(VaultGearRarity.UNIQUE);
             ResourceLocation uk = ResourceLocation.tryParse(j.uniqueKey);
             if (uk != null) data.createOrReplaceAttributeValue(ModGearAttributes.UNIQUE_ITEM_KEY, uk);
-            if (j.name != null && !j.name.isBlank()) data.createOrReplaceAttributeValue(ModGearAttributes.GEAR_NAME, j.name);
+            if (j.name != null && !j.name.isBlank()) {
+                data.createOrReplaceAttributeValue(ModGearAttributes.GEAR_NAME, j.name);
+            }
         } else {
             data.setRarity(VaultGearRarity.COMMON);
         }
-        data.addModifier(VaultGearModifier.AffixType.IMPLICIT, new VaultGearModifier<>(ModGearAttributes.JEWEL_SIZE, j.size));
+        data.addModifier(VaultGearModifier.AffixType.IMPLICIT,
+                new VaultGearModifier<>(ModGearAttributes.JEWEL_SIZE, j.size));
         for (Map.Entry<String, Double> e : j.nums.entrySet()) {
             VaultGearModifier<?> mod = numModifier(e.getKey(), e.getValue());
             if (mod != null) data.addModifier(VaultGearModifier.AffixType.SUFFIX, mod);
