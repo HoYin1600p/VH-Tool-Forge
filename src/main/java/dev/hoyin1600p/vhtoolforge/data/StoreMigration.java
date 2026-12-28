@@ -5,6 +5,7 @@ import dev.hoyin1600p.vhtoolforge.model.Jewel;
 import dev.hoyin1600p.vhtoolforge.model.Settings;
 import dev.hoyin1600p.vhtoolforge.model.Source;
 import dev.hoyin1600p.vhtoolforge.model.SourceKeys;
+import dev.hoyin1600p.vhtoolforge.stat.StatIds;
 import net.minecraft.world.level.block.Blocks;
 
 import java.io.BufferedReader;
@@ -67,9 +68,18 @@ final class StoreMigration {
         if (s.settings.targets == null) s.settings.targets = new LinkedHashMap<>();
         else s.settings.targets.values().removeIf(t -> t == null || (t.value != null && !Double.isFinite(t.value)));
         if (s.settings.flags == null) s.settings.flags = new LinkedHashSet<>();
-        else s.settings.flags.removeIf(Objects::isNull);
+        else sanitizeSettingFlags(s.settings.flags);
         if (s.settings.uniques == null) s.settings.uniques = new LinkedHashMap<>();
         else s.settings.uniques.values().removeIf(Objects::isNull);
+    }
+
+    private static void sanitizeSettingFlags(Set<String> flags) {
+        flags.removeIf(Objects::isNull);
+        boolean hadChestAffinity = flags.removeAll(StatIds.CHEST_AFFINITIES);
+        flags.remove(StatIds.COIN_AFFINITY);
+        if (hadChestAffinity) {
+            flags.add(StatIds.LOOTER_AFFINITY);
+        }
     }
 
     private static void sanitizePlan(Store s, Set<String> invalidSources) {

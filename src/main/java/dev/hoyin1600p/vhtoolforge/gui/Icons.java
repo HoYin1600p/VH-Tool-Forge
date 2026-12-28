@@ -31,11 +31,6 @@ public final class Icons {
         tex(StatIds.DURABILITY, "faceted_focus/durability");
         tex(StatIds.REACH, "faceted_focus/reach");
         tex(StatIds.LOOTER_AFFINITY, "skills/hunter");
-        tex(StatIds.WOODEN_AFFINITY, "skills/hunter_wooden");
-        tex(StatIds.ORNATE_AFFINITY, "skills/hunter_ornate");
-        tex(StatIds.GILDED_AFFINITY, "skills/hunter_gilded");
-        tex(StatIds.LIVING_AFFINITY, "skills/hunter_living");
-        tex(StatIds.COIN_AFFINITY, "skills/hunter_coins");
     }
 
     private static void tex(String stat, String path) {

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -43,6 +44,17 @@ class StatIdsTest {
         assertEquals("jewel_size", StatIds.JEWEL_SIZE);
         assertTrue(Stats.flag(StatIds.LOOTER_AFFINITY) != null);
         assertEquals("Looter Affinity", Stats.name(StatIds.LOOTER_AFFINITY));
+        Set<String> legacy = Set.of(
+                StatIds.WOODEN_AFFINITY, StatIds.ORNATE_AFFINITY, StatIds.GILDED_AFFINITY,
+                StatIds.LIVING_AFFINITY, StatIds.COIN_AFFINITY);
+        for (Stats.Flag f : Stats.FLAGS) {
+            assertEquals(!legacy.contains(f.id()), f.selectable(), "selectable mismatch for " + f.id());
+        }
+        assertEquals(Set.of(
+                StatIds.WOODEN_AFFINITY, StatIds.ORNATE_AFFINITY,
+                StatIds.GILDED_AFFINITY, StatIds.LIVING_AFFINITY), StatIds.CHEST_AFFINITIES);
+        assertFalse(StatIds.CHEST_AFFINITIES.contains(StatIds.COIN_AFFINITY));
+        assertFalse(StatIds.CHEST_AFFINITIES.contains(StatIds.LOOTER_AFFINITY));
     }
 
     @Test

@@ -17,7 +17,7 @@ Nothing is installed on the server and no OP or commands are needed, so it works
   - Pick the tier (Chromatic Iron to Prismatic) and base type (pick, axe, shovel, hammer or sickle).
   - Enter targets for Mining Speed, Item Quantity, Item Rarity, Trap Disarm, Copiously, Immortality, Durability, Reach and Hammer Size. Each one is the tool's total, base stats included.
   - Rank priorities 1 to N; unranked stats share the lowest weight.
-  - Tick must-have yes/no stats (affinities including Looter Affinity, tool types, Smelting, Pulverizing, Hydrovoid). Soulbound is a nice-to-have.
+  - Tick must-have yes/no stats (Looter Affinity, tool types, Smelting, Pulverizing, Hydrovoid). Soulbound is a nice-to-have.
   - Add unique jewels with their sizes or capacity bonus (such as Kaleidoscope, Pax, Manabloom, Frozen Heart, Geode and Seeker's Eye), set a maximum jewel level (on legacy packs where jewels carry levels; lean jewels on VH 4.0.4 / 3.22.4 have level 0), and add extra tool capacity if your pack grants it.
   - Optionally allow crafting missing jewels (Soulbound or fixed-value stats) at the Tool Station when storage falls short (stored jewels are always preferred over crafting for equivalent solutions).
 - **See the result first.** Must-haves are covered before anything else, from storage or by reserving room to craft one. The rest of the capacity goes to your targets by priority using a bounded greedy-and-local-search heuristic (from multiple starting orders); exceeding a target earns no extra score, so capacity isn't wasted overshooting.

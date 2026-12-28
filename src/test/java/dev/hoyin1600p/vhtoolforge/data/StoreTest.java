@@ -1454,4 +1454,65 @@ class StoreTest {
         assertEquals(Store.FilePresence.PRESENT, Store.probeFile(regular));
         assertEquals(Store.FilePresence.UNREADABLE, Store.probeFile(dir));
     }
+
+    @Test
+    void sanitizesLegacyAffinitySettingsWithoutTouchingJewelFlags(@TempDir Path dir) throws Exception {
+        Path chestFile = dir.resolve("local_chest_affinities.json");
+        Files.writeString(chestFile, """
+                {
+                  "schemaVersion": 3,
+                  "settings": {
+                    "flags": ["wooden_affinity", "ornate_affinity", "smelting"]
+                  },
+                  "sources": [{"key": "src", "kind": "CONTAINER", "label": "Chest"}],
+                  "jewels": [
+                    {
+                      "id": "src|j1|1",
+                      "sourceKey": "src",
+                      "kind": "STORED",
+                      "size": 10,
+                      "flags": ["wooden_affinity", "coin_affinity"],
+                      "snbt": "{}"
+                    }
+                  ]
+                }
+                """, StandardCharsets.UTF_8);
+        Store chestStore = Store.loadFrom(chestFile, null, "local_chest_affinities", j -> true);
+        assertFalse(chestStore.loadFailed);
+        assertEquals(3, chestStore.schemaVersion);
+        assertTrue(chestStore.settings.flags.contains("looter_affinity"));
+        assertTrue(chestStore.settings.flags.contains("smelting"));
+        assertFalse(chestStore.settings.flags.contains("wooden_affinity"));
+        assertFalse(chestStore.settings.flags.contains("ornate_affinity"));
+        assertTrue(chestStore.jewels.get(0).flags.contains("wooden_affinity"));
+        assertTrue(chestStore.jewels.get(0).flags.contains("coin_affinity"));
+
+        Path coinOnlyFile = dir.resolve("local_coin_only.json");
+        Files.writeString(coinOnlyFile, """
+                {
+                  "schemaVersion": 3,
+                  "settings": {
+                    "flags": ["coin_affinity", "hydrovoid"]
+                  }
+                }
+                """, StandardCharsets.UTF_8);
+        Store coinStore = Store.loadFrom(coinOnlyFile, null, "local_coin_only", j -> true);
+        assertFalse(coinStore.settings.flags.contains("coin_affinity"));
+        assertFalse(coinStore.settings.flags.contains("looter_affinity"));
+        assertTrue(coinStore.settings.flags.contains("hydrovoid"));
+
+        Path mixedFile = dir.resolve("local_mixed.json");
+        Files.writeString(mixedFile, """
+                {
+                  "schemaVersion": 3,
+                  "settings": {
+                    "flags": ["wooden_affinity", "coin_affinity"]
+                  }
+                }
+                """, StandardCharsets.UTF_8);
+        Store mixedStore = Store.loadFrom(mixedFile, null, "local_mixed", j -> true);
+        assertFalse(mixedStore.settings.flags.contains("wooden_affinity"));
+        assertFalse(mixedStore.settings.flags.contains("coin_affinity"));
+        assertTrue(mixedStore.settings.flags.contains("looter_affinity"));
+    }
 }

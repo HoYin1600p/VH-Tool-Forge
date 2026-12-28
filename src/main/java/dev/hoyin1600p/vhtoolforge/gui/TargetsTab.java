@@ -103,10 +103,15 @@ final class TargetsTab {
         return !ctx.pack.numCrafts.isEmpty() || ctx.pack.crafts.containsKey(StatIds.SOULBOUND);
     }
 
-    private static boolean showFlag(Stats.Flag f, Settings s) {
+    static boolean showFlag(Stats.Flag f, Settings s, boolean looterSupported) {
+        if (!f.selectable()) return false;
         if (f.baseOnly() && !Planner.hammer(s)) return false;
-        if (StatIds.LOOTER_AFFINITY.equals(f.id()) && !ToolStacks.supportsLooterAffinity()) return false;
+        if (StatIds.LOOTER_AFFINITY.equals(f.id()) && !looterSupported) return false;
         return true;
+    }
+
+    private static boolean showFlag(Stats.Flag f, Settings s) {
+        return showFlag(f, s, ToolStacks.supportsLooterAffinity());
     }
 
     // ---------------------------------------------------------------- widgets

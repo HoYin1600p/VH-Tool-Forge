@@ -36,8 +36,12 @@ public final class Stats {
         }
     }
 
-    /** A yes/no stat; duplicates add nothing. */
-    public record Flag(String id, String name, int color, boolean toolType, boolean baseOnly, boolean niceToHave) {}
+    /**
+     * A yes/no stat; duplicates add nothing. Non-selectable flags stay known for legacy/unique jewels
+     * but are hidden from the GUI.
+     */
+    public record Flag(String id, String name, int color, boolean toolType, boolean baseOnly, boolean niceToHave,
+                       boolean selectable) {}
 
     /** All number stats, in display order. */
     public static final List<Num> NUMS = List.of(
@@ -53,21 +57,21 @@ public final class Stats {
 
     /** All yes/no stats, in display order. */
     public static final List<Flag> FLAGS = List.of(
-            new Flag(StatIds.SOULBOUND, "Soulbound", 0x9664FD, false, false, true),
-            new Flag(StatIds.PICKING, "Picking", 0xEAEAEA, true, false, false),
-            new Flag(StatIds.AXING, "Axing", 0x90693A, true, false, false),
-            new Flag(StatIds.SHOVELLING, "Shovelling", 0xE2E69F, true, false, false),
-            new Flag(StatIds.REAPING, "Reaping", 0x3B8A40, true, false, false),
-            new Flag(StatIds.HAMMERING, "Hammering", 0x25D4A5, true, true, false),
-            new Flag(StatIds.LOOTER_AFFINITY, "Looter Affinity", 0xFF7091, false, false, false),
-            new Flag(StatIds.WOODEN_AFFINITY, "Wooden Affinity", 0xAB6A2E, false, false, false),
-            new Flag(StatIds.ORNATE_AFFINITY, "Ornate Affinity", 0xEC2525, false, false, false),
-            new Flag(StatIds.GILDED_AFFINITY, "Gilded Affinity", 0xFFE42C, false, false, false),
-            new Flag(StatIds.LIVING_AFFINITY, "Living Affinity", 0x72FF41, false, false, false),
-            new Flag(StatIds.COIN_AFFINITY, "Coin Affinity", 0xEFA016, false, false, false),
-            new Flag(StatIds.SMELTING, "Smelting", 0xFF7200, false, false, false),
-            new Flag(StatIds.PULVERIZING, "Pulverizing", 0x73B373, false, false, false),
-            new Flag(StatIds.HYDROVOID, "Hydrovoid", 0x00FCFF, false, false, false));
+            new Flag(StatIds.SOULBOUND, "Soulbound", 0x9664FD, false, false, true, true),
+            new Flag(StatIds.PICKING, "Picking", 0xEAEAEA, true, false, false, true),
+            new Flag(StatIds.AXING, "Axing", 0x90693A, true, false, false, true),
+            new Flag(StatIds.SHOVELLING, "Shovelling", 0xE2E69F, true, false, false, true),
+            new Flag(StatIds.REAPING, "Reaping", 0x3B8A40, true, false, false, true),
+            new Flag(StatIds.HAMMERING, "Hammering", 0x25D4A5, true, true, false, true),
+            new Flag(StatIds.LOOTER_AFFINITY, "Looter Affinity", 0xFF7091, false, false, false, true),
+            new Flag(StatIds.WOODEN_AFFINITY, "Wooden Affinity", 0xAB6A2E, false, false, false, false),
+            new Flag(StatIds.ORNATE_AFFINITY, "Ornate Affinity", 0xEC2525, false, false, false, false),
+            new Flag(StatIds.GILDED_AFFINITY, "Gilded Affinity", 0xFFE42C, false, false, false, false),
+            new Flag(StatIds.LIVING_AFFINITY, "Living Affinity", 0x72FF41, false, false, false, false),
+            new Flag(StatIds.COIN_AFFINITY, "Coin Affinity", 0xEFA016, false, false, false, false),
+            new Flag(StatIds.SMELTING, "Smelting", 0xFF7200, false, false, false, true),
+            new Flag(StatIds.PULVERIZING, "Pulverizing", 0x73B373, false, false, false, true),
+            new Flag(StatIds.HYDROVOID, "Hydrovoid", 0x00FCFF, false, false, false, true));
 
     private static final Map<String, Num> NUM_BY_ID = new LinkedHashMap<>();
     private static final Map<String, Flag> FLAG_BY_ID = new LinkedHashMap<>();
