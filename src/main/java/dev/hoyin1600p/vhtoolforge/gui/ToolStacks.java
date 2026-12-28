@@ -6,10 +6,10 @@ import dev.hoyin1600p.vhtoolforge.plan.Planner;
 import dev.hoyin1600p.vhtoolforge.scan.JewelReader;
 import dev.hoyin1600p.vhtoolforge.stat.StatIds;
 import dev.hoyin1600p.vhtoolforge.stat.Stats;
+import dev.hoyin1600p.vhtoolforge.stat.VhAttributes;
 import iskallia.vault.gear.VaultGearRarity;
 import iskallia.vault.gear.VaultGearState;
 import iskallia.vault.gear.attribute.VaultGearAttribute;
-import iskallia.vault.gear.attribute.VaultGearAttributeRegistry;
 import iskallia.vault.gear.attribute.VaultGearModifier;
 import iskallia.vault.gear.data.VaultGearData;
 import iskallia.vault.init.ModGearAttributes;
@@ -32,35 +32,10 @@ import java.util.Set;
  */
 public final class ToolStacks {
     private static final Set<String> TOOL_FLAGS = Set.of(StatIds.PICKING, StatIds.AXING, StatIds.SHOVELLING, StatIds.HAMMERING, StatIds.REAPING);
-    private static volatile boolean looterResolved;
-    private static VaultGearAttribute<Boolean> looterAttr;
-
-    /**
-     * Resolves {@code the_vault:looter_affinity} through the attribute registry instead of
-     * referencing {@code ModGearAttributes.LOOTER_AFFINITY} directly, which throws
-     * {@link NoSuchFieldError} on older Vault Hunters builds (e.g. 3.21.6, 20.0.3, Wolds).
-     */
-    @SuppressWarnings("unchecked")
-    private static VaultGearAttribute<Boolean> looterAttr() {
-        if (looterResolved) return looterAttr;
-        synchronized (ToolStacks.class) {
-            if (looterResolved) return looterAttr;
-            try {
-                if (VaultGearAttributeRegistry.getRegistry() == null) return null;
-                ResourceLocation id = ResourceLocation.tryParse("the_vault:" + StatIds.LOOTER_AFFINITY);
-                VaultGearAttribute<?> attr = id == null ? null : VaultGearAttributeRegistry.getAttribute(id);
-                if (attr != null) looterAttr = (VaultGearAttribute<Boolean>) attr;
-                looterResolved = true;
-            } catch (LinkageError | RuntimeException ignored) {
-                return null;
-            }
-            return looterAttr;
-        }
-    }
 
     /** True if the active Vault Hunters jar registers {@code the_vault:looter_affinity}. */
     public static boolean supportsLooterAffinity() {
-        return looterAttr() != null;
+        return VhAttributes.supportsLooterAffinity();
     }
 
     /** Outcome of building a preview tool: the resulting stack and how many jewels were refused. */
@@ -208,7 +183,7 @@ public final class ToolStacks {
             case StatIds.SHOVELLING -> ModGearAttributes.SHOVELLING;
             case StatIds.REAPING -> ModGearAttributes.REAPING;
             case StatIds.HAMMERING -> ModGearAttributes.HAMMERING;
-            case StatIds.LOOTER_AFFINITY -> looterAttr();
+            case StatIds.LOOTER_AFFINITY -> VhAttributes.looterAttr();
             case StatIds.WOODEN_AFFINITY -> ModGearAttributes.WOODEN_AFFINITY;
             case StatIds.ORNATE_AFFINITY -> ModGearAttributes.ORNATE_AFFINITY;
             case StatIds.GILDED_AFFINITY -> ModGearAttributes.GILDED_AFFINITY;

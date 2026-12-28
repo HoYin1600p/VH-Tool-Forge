@@ -6,6 +6,7 @@ import dev.hoyin1600p.vhtoolforge.model.Jewel;
 import dev.hoyin1600p.vhtoolforge.model.Source;
 import dev.hoyin1600p.vhtoolforge.scan.JewelReader;
 import dev.hoyin1600p.vhtoolforge.scan.Scanner;
+import dev.hoyin1600p.vhtoolforge.util.ContainerPull;
 import dev.hoyin1600p.vhtoolforge.util.ModPaths;
 import dev.hoyin1600p.vhtoolforge.util.Slots;
 import dev.hoyin1600p.vhtoolforge.util.Text;
@@ -222,14 +223,14 @@ public final class Collector {
         }
 
         @Override
-        public CollectEngine.Host.ContainerPull pullFromContainerKey(Jewel j) {
-            Scanner.ContainerPull res = Scanner.pullFromContainerResult(acs(), j);
+        public ContainerPull pullFromContainerKey(Jewel j) {
+            ContainerPull res = Scanner.pullFromContainerResult(acs(), j);
             if (res == null) return null;
             if (res.slot() == Scanner.CLICK_FAILED) {
                 ENGINE.abortClickFailed();
                 return null;
             }
-            return new CollectEngine.Host.ContainerPull(res.slot(), res.exactKey());
+            return res;
         }
 
         @Override

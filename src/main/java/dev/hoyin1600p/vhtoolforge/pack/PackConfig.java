@@ -5,12 +5,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
 import dev.hoyin1600p.vhtoolforge.VHToolForge;
 import dev.hoyin1600p.vhtoolforge.model.Craft;
 import dev.hoyin1600p.vhtoolforge.stat.BaseType;
 import dev.hoyin1600p.vhtoolforge.stat.StatIds;
 import dev.hoyin1600p.vhtoolforge.stat.Stats;
+import dev.hoyin1600p.vhtoolforge.util.JsonUtil;
 import dev.hoyin1600p.vhtoolforge.util.ModPaths;
 import iskallia.vault.item.tool.ToolMaterial;
 import net.minecraft.core.Registry;
@@ -748,57 +748,27 @@ public final class PackConfig {
     }
 
     private static JsonObject optObj(JsonObject o, String key) {
-        if (o == null || !o.has(key)) return null;
-        JsonElement e = o.get(key);
-        return e.isJsonObject() ? e.getAsJsonObject() : null;
+        return JsonUtil.optObj(o, key);
     }
 
     private static JsonArray optArr(JsonObject o, String key) {
-        if (o == null || !o.has(key)) return null;
-        JsonElement e = o.get(key);
-        return e.isJsonArray() ? e.getAsJsonArray() : null;
+        return JsonUtil.optArr(o, key);
     }
 
     private static String optString(JsonObject o, String key) {
-        if (o == null || !o.has(key)) return null;
-        JsonElement e = o.get(key);
-        if (!e.isJsonPrimitive()) return null;
-        JsonPrimitive p = e.getAsJsonPrimitive();
-        return p.isString() ? p.getAsString() : null;
+        return JsonUtil.optString(o, key);
     }
 
     private static Integer optInt(JsonObject o, String key) {
-        if (o == null || !o.has(key)) return null;
-        JsonElement e = o.get(key);
-        if (!e.isJsonPrimitive()) return null;
-        JsonPrimitive p = e.getAsJsonPrimitive();
-        if (!p.isNumber()) return null;
-        try {
-            return p.getAsInt();
-        } catch (NumberFormatException ex) {
-            return null;
-        }
+        return JsonUtil.optInt(o, key);
     }
 
     private static Double optDouble(JsonObject o, String key) {
-        if (o == null || !o.has(key)) return null;
-        JsonElement e = o.get(key);
-        if (!e.isJsonPrimitive()) return null;
-        JsonPrimitive p = e.getAsJsonPrimitive();
-        if (!p.isNumber()) return null;
-        try {
-            return p.getAsDouble();
-        } catch (NumberFormatException ex) {
-            return null;
-        }
+        return JsonUtil.optDouble(o, key);
     }
 
     private static Boolean optBool(JsonObject o, String key) {
-        if (o == null || !o.has(key)) return null;
-        JsonElement e = o.get(key);
-        if (!e.isJsonPrimitive()) return null;
-        JsonPrimitive p = e.getAsJsonPrimitive();
-        return p.isBoolean() ? p.getAsBoolean() : null;
+        return JsonUtil.optBool(o, key);
     }
 
     private static String itemName(String id) {

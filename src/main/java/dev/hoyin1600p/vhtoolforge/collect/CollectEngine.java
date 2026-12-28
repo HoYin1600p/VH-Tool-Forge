@@ -1,6 +1,7 @@
 package dev.hoyin1600p.vhtoolforge.collect;
 
 import dev.hoyin1600p.vhtoolforge.model.Jewel;
+import dev.hoyin1600p.vhtoolforge.util.ContainerPull;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -51,9 +52,6 @@ public final class CollectEngine {
         default String cursorExactKey() {
             return cursorFingerprint();
         }
-
-        /** Result of pulling a jewel from a container slot, carrying its slot index and optional exact SNBT key. */
-        record ContainerPull(int slot, String exactKey) {}
 
         boolean isContainerSource();
         int pullFromContainer(Jewel j);
@@ -531,7 +529,7 @@ public final class CollectEngine {
 
         boolean ok;
         if (host.isContainerSource()) {
-            Host.ContainerPull cp = host.pullFromContainerKey(current);
+            ContainerPull cp = host.pullFromContainerKey(current);
             if (cp != null && cp.slot() >= 0) {
                 pulledSlot = cp.slot();
                 ok = true;

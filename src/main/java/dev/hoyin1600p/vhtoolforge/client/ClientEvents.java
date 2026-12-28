@@ -4,6 +4,7 @@ import dev.hoyin1600p.vhtoolforge.collect.Collector;
 import dev.hoyin1600p.vhtoolforge.data.Store;
 import dev.hoyin1600p.vhtoolforge.gui.ForgeScreen;
 import dev.hoyin1600p.vhtoolforge.input.Keys;
+import dev.hoyin1600p.vhtoolforge.scan.JewelReader;
 import dev.hoyin1600p.vhtoolforge.scan.Scanner;
 import dev.hoyin1600p.vhtoolforge.util.Toast;
 import net.minecraft.client.KeyMapping;
@@ -31,6 +32,7 @@ public final class ClientEvents {
 
     /** Registers the setup listener and the Forge event handlers of this class. */
     public static void init() {
+        Store.configureReparser(JewelReader::reparseFromSnbt);
         FMLJavaModLoadingContext.get().getModEventBus().addListener(ClientEvents::setup);
         MinecraftForge.EVENT_BUS.register(new ClientEvents());
     }

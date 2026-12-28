@@ -1,7 +1,5 @@
 package dev.hoyin1600p.vhtoolforge.data;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -10,8 +8,9 @@ import dev.hoyin1600p.vhtoolforge.VHToolForge;
 import dev.hoyin1600p.vhtoolforge.model.Jewel;
 import dev.hoyin1600p.vhtoolforge.model.Settings;
 import dev.hoyin1600p.vhtoolforge.model.Source;
+import dev.hoyin1600p.vhtoolforge.model.SourceKeys;
 import dev.hoyin1600p.vhtoolforge.pack.PackConfig;
-import dev.hoyin1600p.vhtoolforge.scan.JewelReader;
+import dev.hoyin1600p.vhtoolforge.util.JsonUtil;
 import dev.hoyin1600p.vhtoolforge.util.ModPaths;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ServerData;
@@ -60,7 +59,12 @@ public final class Store {
     public static final int CURRENT_SCHEMA = 3;
     private static final long SAVE_DEBOUNCE_MS = 1500L;
     private static final long SAVE_RETRY_MS = 10_000L;
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static volatile Predicate<Jewel> reparser = j -> false;
+
+    /** Installs the SNBT reparser used during schema migration (default returns false). */
+    public static void configureReparser(Predicate<Jewel> fn) {
+        reparser = fn != null ? fn : j -> false;
+    }
 
     public int schemaVersion;
     public String worldId;
@@ -240,7 +244,7 @@ public final class Store {
     static String multiplayerWorldKey(Path dataDir, String serverIp) {
         String raw = serverIp == null ? "" : serverIp;
         String safe = sanitize(raw);
-        String plain = "server_" + safe;
+        String plain = SourceKeys.SERVER_PREFIX + safe;
         return safe.equals(raw) ? plain : plain + "_" + sha1Hex8(raw);
     }
 
@@ -277,8 +281,8 @@ public final class Store {
     static SpResolution resolveSingleplayerKey(Path dataDir, Path savesDir, String levelName, String folder,
                                                Function<Path, String> levelNameReader) {
         String safe = sanitize(folder);
-        String plainKey = "local_" + safe;
-        String hashedKey = "local_" + safe + "_" + sha1Hex8(folder);
+        String plainKey = SourceKeys.LOCAL_PREFIX + safe;
+        String hashedKey = SourceKeys.LOCAL_PREFIX + safe + "_" + sha1Hex8(folder);
         if (!safe.equals(folder)) return new SpResolution(hashedKey, false, 0, false);
         if (dataDir != null && probeFile(dataDir.resolve(hashedKey + ".json")) != FilePresence.MISSING) {
             return new SpResolution(hashedKey, false, 0, false);
@@ -293,7 +297,7 @@ public final class Store {
                 int ver = readSchemaVersion(plainFile);
                 if (ver < 0 || ver >= 2) return new SpResolution(plainKey, false, ver, true);
                 boolean ambiguous = savesDir != null && isAmbiguousLegacy(savesDir, levelName, folder, levelNameReader);
-                if (!plainKey.equalsIgnoreCase("local_" + sanitize(levelName)) || ambiguous) {
+                if (!plainKey.equalsIgnoreCase(SourceKeys.LOCAL_PREFIX + sanitize(levelName)) || ambiguous) {
                     return new SpResolution(hashedKey, true, ver, true);
                 }
                 return new SpResolution(plainKey, false, ver, true);
@@ -415,24 +419,24 @@ public final class Store {
         if (server != null) {
             String raw = server.ip == null ? "" : server.ip;
             String safe = sanitize(raw);
-            Path legacyPlain = safe.equals(raw) ? null : file("server_" + safe);
-            return loadMultiplayer(f, legacyPlain, key, JewelReader::reparseFromSnbt);
+            Path legacyPlain = safe.equals(raw) ? null : file(SourceKeys.SERVER_PREFIX + safe);
+            return loadMultiplayer(f, legacyPlain, key, reparser);
         }
         var sp = mc.getSingleplayerServer();
         if (sp == null) {
-            return loadFrom(f, null, key, JewelReader::reparseFromSnbt, false);
+            return loadFrom(f, null, key, reparser, false);
         }
         String levelName = sp.getWorldData().getLevelName();
         Path root = sp.getWorldPath(LevelResource.ROOT).normalize();
         Path folderPath = root.getFileName();
         String folder = folderPath != null ? folderPath.toString() : levelName;
-        Path candidateLegacy = file("local_" + sanitize(levelName));
+        Path candidateLegacy = file(SourceKeys.LOCAL_PREFIX + sanitize(levelName));
         if (sp == cachedSpServer && cachedSpRes != null && key.equals(cachedSpRes.key())) {
             return loadFromCachedResolution(cachedSpRes, f, root.getParent(), levelName, folder, key,
-                    candidateLegacy, JewelReader::reparseFromSnbt, Store::readLevelDatName);
+                    candidateLegacy, reparser, Store::readLevelDatName);
         }
         return loadSingleplayer(f, root.getParent(), levelName, folder, key,
-                candidateLegacy, JewelReader::reparseFromSnbt, Store::readLevelDatName);
+                candidateLegacy, reparser, Store::readLevelDatName);
     }
 
     static Store loadMultiplayer(Path f, Path legacyPlain, String key, Predicate<Jewel> reparsed) {
@@ -504,7 +508,7 @@ public final class Store {
 
         Store s;
         try (Reader r = Files.newBufferedReader(source, StandardCharsets.UTF_8)) {
-            s = GSON.fromJson(r, Store.class);
+            s = JsonUtil.PRETTY_GSON.fromJson(r, Store.class);
             if (s == null) throw new JsonParseException("Empty store file");
         } catch (Exception e) {
             VHToolForge.LOG.error("Could not read {}; starting empty", source, e);
@@ -726,7 +730,7 @@ public final class Store {
         if (s.schemaVersion < 3) {
             for (Source src : s.sources) {
                 if (src == null) continue;
-                if (isLegacyAmbiguousKey(src.key)) {
+                if (SourceKeys.isLegacyAmbiguousKey(src.key)) {
                     src.enabled = false;
                     src.needsRescan = true;
                 } else if (!src.legacyEnderChecked && isLegacyServerEnderChest(s, src)) {
@@ -771,16 +775,12 @@ public final class Store {
         return localized != null && localized.equalsIgnoreCase(label);
     }
 
-    private static boolean isLegacyAmbiguousKey(String key) {
-        return key != null && (key.endsWith("@handheld") || key.endsWith("@wireless"));
-    }
-
     private static boolean isLegacyServerEnderChest(Store s, Source src) {
         String wk = s.worldKey != null ? s.worldKey : s.worldId;
-        if (wk == null || !wk.startsWith("server_")) return false;
-        if (src.key == null || !src.key.startsWith("CONTAINER@") || src.key.contains("@ender_chest")) return false;
-        if (isLegacyAmbiguousKey(src.key)) return false;
-        if (!isPositionContainerKey(src.key)) return false;
+        if (wk == null || !wk.startsWith(SourceKeys.SERVER_PREFIX)) return false;
+        if (src.key == null || src.key.contains(SourceKeys.ENDER_CHEST_TAG)) return false;
+        if (SourceKeys.isLegacyAmbiguousKey(src.key)) return false;
+        if (!SourceKeys.isPositionContainerKey(src.key)) return false;
         return isLegacyEnderChestLabel(src.label);
     }
 
@@ -792,17 +792,11 @@ public final class Store {
         }
     }
 
-    private static boolean isPositionContainerKey(String key) {
-        int lastAt = key.lastIndexOf('@');
-        if (lastAt < 0 || lastAt + 1 >= key.length()) return false;
-        return key.substring(lastAt + 1).matches("-?\\d+,-?\\d+,-?\\d+");
-    }
-
     /** True if any active scanned source still needs a rescan after migration. */
     public boolean hasSourcesNeedingRescan() {
         for (Source src : sources) {
             if (src != null && src.needsRescan) {
-                if (!src.enabled && isLegacyAmbiguousKey(src.key)) continue;
+                if (!src.enabled && SourceKeys.isLegacyAmbiguousKey(src.key)) continue;
                 return true;
             }
         }
@@ -885,7 +879,7 @@ public final class Store {
             }
             Path tmp = f.resolveSibling(f.getFileName() + ".tmp");
             try (Writer w = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
-                GSON.toJson(this, w);
+                JsonUtil.PRETTY_GSON.toJson(this, w);
             }
             try {
                 Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -973,8 +967,7 @@ public final class Store {
         jewels.removeIf(j -> j != null && keysToRemove.contains(j.sourceKey));
         jewels.addAll(found);
         if (plan != null && src.key != null && isPlanOwnedBy(activeUuid)) {
-            boolean foreignEnderTarget = src.key.startsWith("CONTAINER@global@ender_chest:")
-                    && (activeUuid == null || !src.key.equals("CONTAINER@global@ender_chest:" + activeUuid));
+            boolean foreignEnderTarget = SourceKeys.isForeignEnderChestKey(src.key, activeUuid);
             if (!foreignEnderTarget) {
                 for (Jewel pj : plan) {
                     if (pj != null && pj.sourceKey != null && keysToRemove.contains(pj.sourceKey)) {
@@ -1023,7 +1016,7 @@ public final class Store {
     /** True if the locked plan may be collected by {@code playerUuid}; returns false for unowned or foreign plans on {@code server_*}. */
     public boolean isPlanOwnedBy(String playerUuid) {
         String wk = worldKey != null ? worldKey : worldId;
-        if (plan == null || wk == null || !wk.startsWith("server_")) {
+        if (plan == null || wk == null || !wk.startsWith(SourceKeys.SERVER_PREFIX)) {
             return true;
         }
         return planOwnerUuid != null && planOwnerUuid.equals(playerUuid);

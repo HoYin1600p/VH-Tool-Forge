@@ -1,6 +1,5 @@
 package dev.hoyin1600p.vhtoolforge.client;
 
-import com.google.gson.Gson;
 import dev.hoyin1600p.vhtoolforge.VHToolForge;
 import dev.hoyin1600p.vhtoolforge.collect.Backpacks;
 import dev.hoyin1600p.vhtoolforge.collect.Collector;
@@ -8,22 +7,11 @@ import dev.hoyin1600p.vhtoolforge.data.Store;
 import dev.hoyin1600p.vhtoolforge.gui.ToolStacks;
 import dev.hoyin1600p.vhtoolforge.model.Settings;
 import dev.hoyin1600p.vhtoolforge.plan.Planner;
+import dev.hoyin1600p.vhtoolforge.plan.SolveRunner;
 import dev.hoyin1600p.vhtoolforge.scan.Scanner;
 import dev.hoyin1600p.vhtoolforge.solve.Solver;
 import dev.hoyin1600p.vhtoolforge.util.Text;
 import dev.hoyin1600p.vhtoolforge.util.Toast;
-import java.lang.ref.WeakReference;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.WeakHashMap;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
@@ -40,6 +28,17 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.inventory.Slot;
 import net.minecraftforge.client.event.ScreenEvent;
 
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+
 /**
  * The Scan and Collect buttons, stacked beside a storage screen (right side, or left when there is no room),
  * and the status line drawn under them.
@@ -52,13 +51,6 @@ public final class StorageButtons {
     private static final int MARGIN = 4;
     /** Widgets and slots this far past the panel's own edge still count as part of it (side tabs, cell columns). */
     private static final int ATTACHED_REACH = 80;
-
-    private static final Gson GSON = new Gson();
-    private static final ExecutorService COLLECT_SOLVER = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "VH Tool Forge collect planner");
-        t.setDaemon(true);
-        return t;
-    });
 
     /** Where the buttons went on each open screen, for the status line and for JEI's exclusion areas. */
     private static final Map<Screen, Rect2i> PLACED = new WeakHashMap<>();
@@ -195,8 +187,7 @@ public final class StorageButtons {
             VHToolForge.LOG.error("Collect planner failed", e);
             clearPendingSolve();
             if (scan != null) scan.active = !Collector.running();
-            Toast.show(e.getCause() != null && e.getCause().getMessage() != null
-                    ? e.getCause().getMessage() : e.getClass().getSimpleName());
+            Toast.show(SolveRunner.describeError(e));
             return;
         }
         clearPendingSolve();
@@ -247,7 +238,7 @@ public final class StorageButtons {
             }
         } catch (Exception | LinkageError e) {
             VHToolForge.LOG.error("Collect preview validation failed", e);
-            Toast.show(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+            Toast.show(SolveRunner.describeError(e));
             return;
         }
         store.lockPlan(r.selected);
@@ -465,20 +456,20 @@ public final class StorageButtons {
                     return;
                 }
                 try {
-                    Settings snap = GSON.fromJson(GSON.toJsonTree(store.settings), Settings.class);
+                    Settings snap = SolveRunner.snapshot(store.settings);
                     Solver.Input in = Planner.input(store);
                     pendingScreen = new WeakReference<>(screen);
                     pendingStore = store;
                     pendingSettings = snap;
                     pendingRevision = store.revision();
-                    pendingSolve = CompletableFuture.supplyAsync(() -> Solver.solve(in), COLLECT_SOLVER);
+                    pendingSolve = SolveRunner.runAsync(in);
                     Button scan = activeScanButton.get();
                     if (scan != null) scan.active = false;
                     Toast.show(I18n.get("message.vhtoolforge.planning"));
                 } catch (Exception | LinkageError ex) {
                     VHToolForge.LOG.error("Collect planner failed to start", ex);
                     clearPendingSolve();
-                    Toast.show(ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName());
+                    Toast.show(SolveRunner.describeError(ex));
                 }
                 return;
             }

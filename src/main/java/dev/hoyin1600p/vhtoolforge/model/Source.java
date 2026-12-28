@@ -38,7 +38,7 @@ public final class Source {
 
     /** The block position, or a note that the terminal is wireless, handheld, or an Ender Chest. */
     public String where() {
-        if (key != null && key.contains("@ender_chest")) return I18n.get("gui.vhtoolforge.source.ender_chest");
+        if (key != null && key.contains(SourceKeys.ENDER_CHEST_TAG)) return I18n.get("gui.vhtoolforge.source.ender_chest");
         if (x == null) return I18n.get("gui.vhtoolforge.source.wireless");
         return x + ", " + y + ", " + z;
     }

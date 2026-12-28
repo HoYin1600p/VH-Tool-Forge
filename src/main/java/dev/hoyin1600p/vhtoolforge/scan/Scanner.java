@@ -1,10 +1,12 @@
 package dev.hoyin1600p.vhtoolforge.scan;
 
 import dev.hoyin1600p.vhtoolforge.VHToolForge;
-import dev.hoyin1600p.vhtoolforge.collect.Backpacks;
 import dev.hoyin1600p.vhtoolforge.data.Store;
 import dev.hoyin1600p.vhtoolforge.model.Jewel;
 import dev.hoyin1600p.vhtoolforge.model.Source;
+import dev.hoyin1600p.vhtoolforge.model.SourceKeys;
+import dev.hoyin1600p.vhtoolforge.util.BackpackItems;
+import dev.hoyin1600p.vhtoolforge.util.ContainerPull;
 import dev.hoyin1600p.vhtoolforge.util.Slots;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
@@ -567,8 +569,8 @@ public final class Scanner {
         if (mc.player == null) return null;
         for (InteractionHand hand : InteractionHand.values()) {
             ItemStack held = mc.player.getItemInHand(hand);
-            if (Backpacks.isBackpack(held)) {
-                String uuid = Backpacks.uuidOf(held);
+            if (BackpackItems.isBackpack(held)) {
+                String uuid = BackpackItems.uuidOf(held);
                 if (uuid != null) return uuid;
             }
         }
@@ -623,16 +625,12 @@ public final class Scanner {
     static boolean isDuplicateCounted(boolean forceDisabled, Source old, String srcKey) {
         if (forceDisabled) return false;
         if (old == null || old.enabled) return true;
-        return old.needsRescan && srcKey != null
-                && (srcKey.endsWith("@handheld") || srcKey.endsWith("@wireless"));
+        return old.needsRescan && SourceKeys.isLegacyAmbiguousKey(srcKey);
     }
 
     /** True if {@code key} is a position-keyed container source ({@code CONTAINER@<dim>@<x>,<y>,<z>}). */
     static boolean isPositionContainerKey(String key) {
-        if (key == null || !key.startsWith("CONTAINER@") || key.contains("@ender_chest")) return false;
-        int lastAt = key.lastIndexOf('@');
-        if (lastAt < 0 || lastAt + 1 >= key.length()) return false;
-        return key.substring(lastAt + 1).matches("-?\\d+,-?\\d+,-?\\d+");
+        return SourceKeys.isPositionContainerKey(key);
     }
 
     /** Reads every identified jewel the screen shows and saves them as this storage's contents. */
@@ -662,7 +660,7 @@ public final class Scanner {
             }
         }
         // Alias 1.0.0 position-keyed Ender Chest sources (and global legacy key) in single-player only.
-        if (src.key.contains("@ender_chest")) {
+        if (src.key.contains(SourceKeys.ENDER_CHEST_TAG)) {
             Minecraft mc = Minecraft.getInstance();
             if (mc.getSingleplayerServer() != null) {
                 String enderName = Blocks.ENDER_CHEST.getName().getString();
@@ -701,7 +699,7 @@ public final class Scanner {
                     ? "message.vhtoolforge.scan_duplicate_network_kept"
                     : "message.vhtoolforge.scan_duplicate_network");
             VHToolForge.LOG.info("{} ({})", lastScanNotice, duplicateNetworks);
-        } else if (src.key.endsWith("@handheld")) {
+        } else if (src.key.endsWith(SourceKeys.HANDHELD_SUFFIX)) {
             lastScanNotice = I18n.get("message.vhtoolforge.scan_ambiguous_handheld");
             VHToolForge.LOG.warn("Scan notice for {}: {}", src.key, lastScanNotice);
         }
@@ -777,9 +775,6 @@ public final class Scanner {
 
     /** Returned by {@link #pullFromContainerSlot} when the slot existed but click dispatch failed. */
     public static final int CLICK_FAILED = -2;
-
-    /** Result of picking and left-clicking a container storage slot for a jewel. */
-    public record ContainerPull(int slot, String exactKey) {}
 
     /** Left-clicks the first storage slot matching {@code j} and returns its menu slot index, -1 if absent, or {@link #CLICK_FAILED}. */
     public static int pullFromContainerSlot(AbstractContainerScreen<?> acs, Jewel j) {

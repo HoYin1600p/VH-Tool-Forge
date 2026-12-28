@@ -1,15 +1,16 @@
 package dev.hoyin1600p.vhtoolforge.plan;
 
 import dev.hoyin1600p.vhtoolforge.data.Store;
-import dev.hoyin1600p.vhtoolforge.gui.ToolStacks;
 import dev.hoyin1600p.vhtoolforge.model.Jewel;
 import dev.hoyin1600p.vhtoolforge.model.Settings;
 import dev.hoyin1600p.vhtoolforge.model.Source;
+import dev.hoyin1600p.vhtoolforge.model.SourceKeys;
 import dev.hoyin1600p.vhtoolforge.pack.PackConfig;
 import dev.hoyin1600p.vhtoolforge.solve.Solver;
 import dev.hoyin1600p.vhtoolforge.stat.BaseType;
 import dev.hoyin1600p.vhtoolforge.stat.StatIds;
 import dev.hoyin1600p.vhtoolforge.stat.Stats;
+import dev.hoyin1600p.vhtoolforge.stat.VhAttributes;
 import iskallia.vault.item.tool.ToolMaterial;
 
 import java.util.HashSet;
@@ -81,7 +82,7 @@ public final class Planner {
 
     private static boolean safeSupportsLooter() {
         try {
-            return ToolStacks.supportsLooterAffinity();
+            return VhAttributes.supportsLooterAffinity();
         } catch (LinkageError | RuntimeException e) {
             return false;
         }
@@ -132,15 +133,16 @@ public final class Planner {
     /** Returns enabled, up-to-date source keys visible to the active player (isolating per-player Ender Chests). */
     public static Set<String> eligibleSourceKeys(Store store, String activePlayerUuid) {
         String wk = store.getWorldKey() != null ? store.getWorldKey() : store.worldId;
-        boolean isServer = wk != null && wk.startsWith("server_");
-        String myEnderKey = activePlayerUuid != null ? "CONTAINER@global@ender_chest:" + activePlayerUuid : null;
+        boolean isServer = wk != null && wk.startsWith(SourceKeys.SERVER_PREFIX);
+        String myEnderKey = activePlayerUuid != null ? SourceKeys.ENDER_CHEST_PREFIX + activePlayerUuid : null;
+        String legacyEnderKey = SourceKeys.CONTAINER_PREFIX + "global" + SourceKeys.ENDER_CHEST_TAG;
         Set<String> enabled = new HashSet<>();
         for (Source src : store.sources) {
             if (src == null || !src.enabled || src.needsRescan || src.key == null) continue;
-            if (src.key.contains("@ender_chest")) {
-                if (src.key.startsWith("CONTAINER@global@ender_chest:")) {
+            if (src.key.contains(SourceKeys.ENDER_CHEST_TAG)) {
+                if (src.key.startsWith(SourceKeys.ENDER_CHEST_PREFIX)) {
                     if (myEnderKey == null || !src.key.equals(myEnderKey)) continue;
-                } else if (isServer && "CONTAINER@global@ender_chest".equals(src.key)) {
+                } else if (isServer && legacyEnderKey.equals(src.key)) {
                     continue;
                 }
             }
